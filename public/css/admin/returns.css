@@ -65,3 +65,10 @@
     .returns-filter, .returns-filter .search-field { width: 100%; flex-basis: 100%; }
     .returns-filter .select { flex: 1; }
 }
+
+/* Daftar detail di modal Detail Retur */
+.info-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin: 0; }
+.info-grid > div { display: flex; flex-direction: column; gap: 2px; padding-bottom: 14px; border-bottom: 1px solid var(--admin-border); }
+.info-grid > div:last-child { padding-bottom: 0; border-bottom: 0; }
+.info-grid dt { font-size: 12px; font-weight: 600; color: var(--admin-muted); }
+.info-grid dd { margin: 0; font-size: 14px; line-height: 1.5; color: var(--admin-text); }

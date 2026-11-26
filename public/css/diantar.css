@@ -495,5 +495,137 @@ h1.page-title {
   color: var(--text-muted);
 }
 /* Checkout enhancement */
-.store-pickup-info{margin:0 0 24px;padding:18px 20px;border:1px solid var(--border);border-radius:12px;background:#fff}.store-pickup-header{display:flex;gap:12px;align-items:center}.store-pickup-header>i{width:38px;height:38px;display:grid;place-items:center;border-radius:10px;background:#eff6ff;color:#002d72}.store-pickup-header h4{margin:0 0 3px}.store-pickup-header p{margin:0;color:var(--text-muted);font-size:13px}.store-pickup-detail{display:grid;gap:8px;margin:16px 0;color:var(--text-muted);font-size:13px}.store-pickup-detail div{display:flex;gap:9px;align-items:center}.pickup-time-group label{display:block;margin-bottom:7px;font-size:13px;font-weight:600}.pickup-time-group label span{font-weight:400;color:var(--text-muted)}.summary-empty{text-align:center;padding:30px 10px;color:var(--text-muted);font-size:13px}.summary-empty i{font-size:28px;margin-bottom:8px}.btn-submit-checkout:disabled{opacity:.65;cursor:wait}.modal-overlay{z-index:1000}.modal-card{max-width:560px;width:calc(100% - 32px)}
-@media(max-width:800px){.checkout-container{grid-template-columns:1fr;margin:24px auto}.checkout-container aside{position:static;margin-top:0}.form-grid{grid-template-columns:1fr}.form-group.full{grid-column:auto}.checkout-nav-bottom{gap:12px;flex-direction:column-reverse}.checkout-nav-bottom>*{width:100%;justify-content:center}.shipping-option-card{align-items:flex-start}.shipping-price{white-space:nowrap}}
+.store-pickup-info{
+  margin:0 0 24px;
+  padding:18px 20px;
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:#fff
+}
+
+.store-pickup-header{
+  display:flex;
+  gap:12px;
+  align-items:center
+}
+
+.store-pickup-header>i{
+  width:38px;
+  height:38px;
+  display:grid;
+  place-items:center;
+  border-radius:10px;
+  background:#eff6ff;
+  color:#002d72
+}
+
+.store-pickup-header h4{
+  margin:0 0 3px
+}
+
+.store-pickup-header p{
+  margin:0;
+  color:var(--text-muted);
+  font-size:13px
+}
+
+.store-pickup-detail{
+  display:grid;
+  gap:8px;
+  margin:16px 0;
+  color:var(--text-muted);
+  font-size:13px
+}
+
+.store-pickup-detail div{
+  display:flex;
+  gap:9px;
+  align-items:center
+}
+
+.pickup-time-group label{
+  display:block;
+  margin-bottom:7px;
+  font-size:13px;
+  font-weight:600
+}
+.pickup-time-group label span{
+  font-weight:400;
+  color:var(--text-muted)
+}
+.summary-empty{
+  text-align:center;
+  padding:30px 10px;
+  color:var(--text-muted);
+  font-size:13px
+}
+.summary-empty i{
+  font-size:28px;
+  margin-bottom:8px
+}
+.btn-submit-checkout:disabled{
+  opacity:.65;
+  cursor:wait
+}
+.modal-overlay{
+  z-index:1000
+}
+.modal-card{
+  max-width:560px;
+  width:calc(100% - 32px)
+}
+@media(max-width:800px){
+  .checkout-container{
+    grid-template-columns:1fr;
+    margin:24px auto
+  }
+  .checkout-container aside{
+    position:static;
+    margin-top:0
+  }
+  .form-grid{
+    grid-template-columns:1fr
+  }
+  .form-group.full{
+    grid-column:auto
+  }
+  .checkout-nav-bottom{
+    gap:12px;
+    flex-direction:column-reverse
+  }
+  .checkout-nav-bottom>*{
+    width:100%;
+    justify-content:center
+  }
+  .shipping-option-card{
+    align-items:flex-start
+  }
+  .shipping-price{
+    white-space:nowrap
+  }
+}
+.destination-results{
+  border:1px solid #e5e5e5;
+  border-radius:8px;
+  margin-top:4px;
+  max-height:180px;
+  overflow:auto;
+  background:#fff
+}
+.destination-results:empty{
+  display:none
+}
+.destination-results button{
+  display:block;
+  width:100%;
+  text-align:left;
+  padding:8px 12px;
+  border:0;
+  background:none;
+  cursor:pointer;
+  font:inherit
+}
+
+.destination-results button:hover{
+  background:#f5f5f5
+}

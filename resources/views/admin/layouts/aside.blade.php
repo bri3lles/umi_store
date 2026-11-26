@@ -2,12 +2,12 @@
     // Route yang belum dibuat otomatis mengarah ke "#" agar aside tetap bisa dirender.
     $menu = [
         ['Dashboard',              'admin.dashboard',        'dashboard',    'admin.dashboard'],
-        ['Kelola User',            'admin.users.index',      'users',        'admin.users.*'],
-        ['Manajemen Produk',       'admin.products.index',   'shirt',        'admin.products.*'],
-        ['Manajemen Stok',         'admin.stock.index',      'archive',      'admin.stock.*'],
-        ['Manajemen Pesanan',      'admin.orders.index',     'truck',        'admin.orders.*'],
-        ['Manajemen Retur',        'admin.returns.index',    'return',       'admin.returns.*'],
-        ['Kelola Rating & Ulasan', 'admin.reviews.index',    'star',         'admin.reviews.*'],
+        ['User',            'admin.users.index',      'users',        'admin.users.*'],
+        ['Produk',       'admin.products.index',   'shirt',        'admin.products.*'],
+        ['Stok',         'admin.stock.index',      'archive',      'admin.stock.*'],
+        ['Pesanan',      'admin.orders.index',     'truck',        'admin.orders.*'],
+        ['Retur',        'admin.returns.index',    'return',       'admin.returns.*'],
+        ['Rating & Ulasan', 'admin.reviews.index',    'star',         'admin.reviews.*'],
         ['Rekap Penjualan',        'admin.reports.index',    'chart',        'admin.reports.*'],
         ['Pengaturan Akun',        'admin.settings.index',   'sliders',      'admin.settings.*'],
     ];
@@ -33,7 +33,7 @@
             <a href="{{ Route::has($route) ? route($route) : '#' }}"
                class="admin-aside__link {{ request()->routeIs($pattern) ? 'is-active' : '' }}"
                @if (request()->routeIs($pattern)) aria-current="page" @endif>
-                <x-admin.icon :name="$icon" />
+                <x-admin.icon :name="$icon" :size="16" />
                 <span>{{ $label }}</span>
             </a>
         @endforeach
@@ -41,6 +41,6 @@
 
     <form method="POST" action="{{ Route::has('logout') ? route('logout') : '#' }}" class="admin-aside__logout">
         @csrf
-        <button type="submit"><x-admin.icon name="log-out" /> Keluar / Logout</button>
+        <button type="submit"><x-admin.icon name="log-out" :size="16" /> Keluar / Logout</button>
     </form>
 </aside>

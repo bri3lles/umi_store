@@ -2,24 +2,22 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
     /**
-     * Seed the application's database.
+     * Data awal: akun admin + 14 produk dummy (foto & detail). Tanpa pesanan/ulasan dummy.
+     * Data contoh pesanan/ulasan/retur (opsional, untuk mencoba panel admin):
+     *   php artisan db:seed --class=DemoDataSeeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $this->call([
+            AdminUserSeeder::class,
+            ProductDummySeeder::class, // 14 produk (7 kategori x 2) + varian + foto + detail
+            // ReviewDummySeeder dimatikan: seeder ini membuat pesanan dummy (UMI-DEMO-REVIEW-*) supaya ada ulasan.
+            // Jalankan manual bila perlu: php artisan db:seed --class=ReviewDummySeeder
         ]);
     }
 }

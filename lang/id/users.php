@@ -10,9 +10,8 @@ return [
 
     // ==== Label untuk pilihan Role & Status (dipakai UserController) ====
     'roles' => [
-        'owner'    => 'Owner',
         'admin'    => 'Admin',
-        'customer' => 'Pelanggan',
+        'customer' => 'Pembeli',
     ],
 
     'statuses' => [
@@ -30,12 +29,12 @@ return [
         'filter_role_all'     => 'Semua Role',
         'filter_status_label' => 'Filter status',
         'filter_status_all'   => 'Semua Status',
-        'reset'            => 'Reset',
+        'reset'            => 'Reset Filter',
 
         'col_no'         => 'No',
         'col_name'       => 'Nama',
         'col_email'      => 'Email',
-        'col_role'       => 'Role',
+        'col_role'       => 'Peran',
         'col_status'     => 'Status',
         'col_joined'     => 'Tanggal Daftar',
         'col_actions'    => 'Aksi',
@@ -61,7 +60,10 @@ return [
         'account_info_title' => 'Informasi Akun',
         'field_name'      => 'Nama',
         'field_email'     => 'Email',
-        'field_role'      => 'Role',
+        'field_phone'     => 'Telepon',
+        'field_address'   => 'Alamat',
+        'no_address'      => 'Belum mengisi alamat',
+        'field_role'      => 'Peran',
         'field_status'    => 'Status',
         'field_created_at'  => 'Tanggal dibuat',
         'field_updated_at'  => 'Terakhir diperbarui',
@@ -77,7 +79,7 @@ return [
     'role_modal' => [
         'title'       => 'Ubah role',
         'description' => 'Pilih role baru untuk :name.',
-        'field_label' => 'Role',
+        'field_label' => 'Peran',
         'cancel'      => 'Batal',
         'submit'      => 'Simpan Role',
         'success'     => 'Role user berhasil diubah (data dummy, belum tersimpan).',

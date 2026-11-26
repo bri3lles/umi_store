@@ -1,22 +1,18 @@
 (function () {
     'use strict';
 
-    const CART_KEY = 'umiCart';
-    const ADDRESS_KEY = 'umiAddress';
-    const ORDER_KEY = 'umiOrders';
-    const CHECKOUT_KEY = 'umiCheckout';
-
-    const fallbackAddress = {
-        name: 'Dimas Satria',
-        phone: '+62 812-3456-7890',
-        address: 'Jl. Dharmahusada Indah Timur No. 42, Mulyorejo, Kota Surabaya, Jawa Timur 60115',
-        note: 'Titipkan di pos satpam bila rumah kosong'
-    };
+    // Isi checkout = item keranjang yang tercentang di database (dikirim server).
+    // Pesanan sementara masih di localStorage, jadi kuncinya dipisah per akun agar tidak bocor antar user.
+    const UID = (window.umiCheckoutConfig && window.umiCheckoutConfig.userId) || 'guest';
+    const ORDER_KEY = 'umiOrders:' + UID;
+    const CHECKOUT_KEY = 'umiCheckout:' + UID;
 
     let cart = [];
-    let address = loadAddress();
+    // Alamat milik akun yang login, dikirim server. null = belum punya alamat.
+    let address = (window.umiCheckoutConfig && window.umiCheckoutConfig.address) || null;
     let shippingType = 'delivery';
-    let shippingCost = 18000;
+    let deliveryCost = null;
+    let shippingCost = 0;
 
     const money = value => 'Rp ' + Number(value || 0).toLocaleString('id-ID');
 
@@ -26,26 +22,9 @@
         }[char]));
     }
 
-    function loadAddress() {
-        try {
-            const saved = JSON.parse(localStorage.getItem(ADDRESS_KEY));
-            return saved && saved.name && saved.address ? saved : fallbackAddress;
-        } catch {
-            return fallbackAddress;
-        }
-    }
-
-    function saveAddress() {
-        localStorage.setItem(ADDRESS_KEY, JSON.stringify(address));
-    }
-
     function loadCart() {
-        try {
-            const saved = JSON.parse(localStorage.getItem(CART_KEY));
-            return Array.isArray(saved) ? saved : [];
-        } catch {
-            return [];
-        }
+        const items = window.umiCheckoutConfig && window.umiCheckoutConfig.items;
+        return Array.isArray(items) ? items : [];
     }
 
     function normalizeCart(items) {
@@ -76,10 +55,21 @@
         const noteBox = document.getElementById('displayNoteBox');
         const noteText = document.getElementById('displayNoteText');
 
-        if (recipient) recipient.textContent = `${address.name} (${address.phone})`;
+        const openBtn = document.getElementById('btnOpenUbahAlamat');
+
+        if (!address) {
+            if (recipient) recipient.textContent = 'Belum ada alamat pengiriman';
+            if (addressText) addressText.textContent = 'Tambahkan alamat pengiriman untuk melanjutkan pesanan.';
+            if (noteBox) noteBox.style.display = 'none';
+            if (openBtn) openBtn.innerHTML = '<i class="fa-solid fa-plus"></i> Tambah Alamat';
+            return;
+        }
+
+        if (recipient) recipient.textContent = address.phone ? `${address.name} (${address.phone})` : address.name;
         if (addressText) addressText.textContent = address.address;
         if (noteBox) noteBox.style.display = address.note ? 'flex' : 'none';
         if (noteText) noteText.textContent = address.note ? `Catatan Pengiriman: "${address.note}"` : '';
+        if (openBtn) openBtn.innerHTML = '<i class="fa-solid fa-pen"></i> Ubah Alamat';
     }
 
     function renderItems() {
@@ -143,7 +133,7 @@
         if (radio) radio.checked = true;
 
         shippingType = type || card.dataset.shippingType || 'delivery';
-        shippingCost = Number(cost || 0);
+        shippingCost = shippingType === 'pickup' ? 0 : Number(deliveryCost || 0);
 
         const pickupInfo = document.getElementById('storePickupInfo');
         if (pickupInfo) pickupInfo.style.display = shippingType === 'pickup' ? 'block' : 'none';
@@ -154,10 +144,13 @@
     function openAddressModal() {
         const modal = document.getElementById('modalUbahAlamat');
         if (!modal) return;
-        document.getElementById('editName').value = address.name;
-        document.getElementById('editPhone').value = address.phone;
-        document.getElementById('editStreet').value = address.address;
-        document.getElementById('editNote').value = address.note || '';
+        const heading = document.getElementById('addressModalHeading');
+        if (heading) heading.textContent = address ? 'Ubah Alamat Pengiriman' : 'Tambah Alamat Pengiriman';
+        document.getElementById('editPhone').value = address?.phone || '';
+        document.getElementById('editStreet').value = address?.address || '';
+        document.getElementById('editNote').value = address?.note || '';
+        document.getElementById('editDestination').value = address?.destination_label || '';
+        document.getElementById('editDestinationId').value = address?.destination_id || '';
         modal.style.display = 'flex';
     }
 
@@ -166,22 +159,60 @@
         if (modal) modal.style.display = 'none';
     }
 
-    function saveEditedAddress() {
-        const name = document.getElementById('editName')?.value.trim();
+    async function saveEditedAddress() {
         const phone = document.getElementById('editPhone')?.value.trim();
         const street = document.getElementById('editStreet')?.value.trim();
         const note = document.getElementById('editNote')?.value.trim() || '';
+        const destinationId = document.getElementById('editDestinationId')?.value || '';
+        const destinationLabel = document.getElementById('editDestination')?.value.trim() || '';
 
-        if (!name || !phone || !street) {
-            showToast('Nama, nomor handphone, dan alamat wajib diisi.', 'error');
+        if (!destinationId && !address?.destination_id) {
+            showToast('Pilih kecamatan/kota dari daftar yang muncul.', 'error');
             return;
         }
 
-        address = { name, phone, address: street, note };
-        saveAddress();
-        renderAddress();
-        closeAddressModal();
-        showToast('Alamat pengiriman diperbarui.');
+        if (!phone || !street) {
+            showToast('Nomor handphone dan alamat wajib diisi.', 'error');
+            return;
+        }
+
+        const button = document.getElementById('btnSaveEditAddress');
+        if (button) button.disabled = true;
+
+        try {
+            // Disimpan ke akun yang login (bukan localStorage), jadi ikut tampil di Pengaturan.
+            const response = await fetch(window.umiCheckoutConfig.routes.saveAddress, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': window.umiCheckoutConfig.csrfToken
+                },
+                body: JSON.stringify({
+                    phone, address: street, note,
+                    destination_id: destinationId || null,
+                    destination_label: destinationLabel || null
+                })
+
+            });
+
+            const data = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                const firstError = data.errors ? Object.values(data.errors)[0]?.[0] : null;
+                throw new Error(firstError || data.message || 'Alamat gagal disimpan.');
+            }
+
+            address = data.address;
+            renderAddress();
+            closeAddressModal();
+            showToast('Alamat pengiriman disimpan.');
+            loadDeliveryCost(); // Hitung ulang ongkir setelah alamat diubah.
+        } catch (error) {
+            showToast(error.message || 'Alamat gagal disimpan.', 'error');
+        } finally {
+            if (button) button.disabled = false;
+        }
     }
 
     function showToast(message, type = 'success') {
@@ -219,8 +250,15 @@
             return;
         }
 
-        if (shippingType === 'delivery' && (!address.name || !address.phone || !address.address)) {
+        if (shippingType === 'delivery' && (!address || !address.name || !address.phone || !address.address)) {
             showToast('Lengkapi alamat pengiriman terlebih dahulu.', 'error');
+            openAddressModal();
+            return;
+        }
+
+        if (shippingType === 'delivery' && deliveryCost === null) {
+            showToast('Ongkir belum tersedia. Pilih kecamatan/kota pada alamat.', 'error');
+            openAddressModal();
             return;
         }
 
@@ -241,9 +279,8 @@
                     'X-CSRF-TOKEN': window.umiCheckoutConfig.csrfToken
                 },
                 body: JSON.stringify({
-                    gross_amount: snapshot.totals.total,
-                    items: snapshot.items,
-                    shipping_type: snapshot.shippingType
+                    shipping_type: snapshot.shippingType,
+                    pickup_time: snapshot.pickupTime
                 })
             });
 
@@ -254,18 +291,20 @@
 
             if (!window.snap) throw new Error('Midtrans Snap belum termuat.');
 
+            activeOrder = data;
+            let settled = false;
+
             window.snap.pay(data.snap_token, {
-                onSuccess: function (result) {
-                    finalizeOrder('success', result);
-                },
-                onPending: function (result) {
-                    finalizeOrder('pending', result);
-                },
-                onError: function (result) {
+                // Hanya pembayaran yang sudah lunas yang membawa pembeli ke halaman pesanan.
+                onSuccess: function () { settled = true; finishCheckout(data, true); },
+                // Belum lunas (QRIS/VA diterbitkan tapi belum dibayar) = sama dengan batal: tetap di halaman ini.
+                onPending: function () { settled = true; abandonOrder(data); },
+                onError: function () {
                     showToast('Pembayaran gagal. Silakan coba lagi.', 'error');
                 },
                 onClose: function () {
-                    showToast('Pembayaran belum diselesaikan.');
+                    if (settled) return;
+                    abandonOrder(data);
                 }
             });
         } catch (error) {
@@ -279,42 +318,141 @@
         }
     }
 
-    function finalizeOrder(status, paymentResult) {
-        const snapshot = JSON.parse(localStorage.getItem(CHECKOUT_KEY) || '{}');
-        const orderId = paymentResult?.order_id || ('UMI-' + Date.now());
-        const orders = JSON.parse(localStorage.getItem(ORDER_KEY) || '[]');
+    // Pesanan yang sedang menunggu popup Midtrans. Dipakai untuk membatalkannya bila halaman ditinggalkan.
+    let activeOrder = null;
 
-        orders.unshift({
-            id: orderId,
-            status: status === 'success' ? 'Dibayar' : 'Menunggu Pembayaran',
-            paymentStatus: status,
-            createdAt: new Date().toISOString(),
-            receivedAt: null,
-            items: snapshot.items || [],
-            address: snapshot.address || address,
-            shippingType: snapshot.shippingType || shippingType,
-            shippingCost: snapshot.shippingCost || shippingCost,
-            subtotal: snapshot.totals?.subtotal || 0,
-            total: snapshot.totals?.total || 0,
-            returnStatus: null
-        });
+    // Belum membayar (popup ditutup / pembayaran tidak diselesaikan): server membatalkan pesanan (stok kembali),
+    // produk tetap ada di keranjang, dan pembeli tetap di halaman ini. Hanya bila ternyata sudah lunas
+    // (mis. baru saja dibayar) pembeli dibawa ke halaman pesanan.
+    async function abandonOrder(order) {
+        const routes = window.umiCheckoutConfig.routes;
+        try {
+            const res = await fetch(routes.checkoutBase + '/' + order.order_id + '/abandon', {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': window.umiCheckoutConfig.csrfToken }
+            });
+            const result = await res.json().catch(() => ({}));
 
-        localStorage.setItem(ORDER_KEY, JSON.stringify(orders));
+            if (res.ok && result.payment_status === 'paid') {
+                finishCheckout(order, true);
+                return;
+            }
 
-        if (status === 'success') {
-            localStorage.removeItem(CART_KEY);
-            localStorage.removeItem(CHECKOUT_KEY);
-            window.location.href = window.umiCheckoutConfig.routes.profile + '#pesanan';
-        } else {
-            window.location.href = window.umiCheckoutConfig.routes.profile + '#pesanan';
-        }
+            if (res.ok && result.abandoned) {
+                activeOrder = null;
+                showToast('Pembayaran dibatalkan. Produk tetap ada di keranjang.');
+                return;
+            }
+        } catch (e) { /* jaringan bermasalah: pesanan dibersihkan otomatis nanti */ }
+
+        showToast('Pembayaran belum selesai. Silakan coba lagi.', 'error');
     }
+
+    window.addEventListener('pagehide', function () {
+        if (!activeOrder || !navigator.sendBeacon) return;
+        const body = new FormData();
+        body.append('_token', window.umiCheckoutConfig.csrfToken);
+        navigator.sendBeacon(window.umiCheckoutConfig.routes.checkoutBase + '/' + activeOrder.order_id + '/abandon', body);
+    });
+
+    function finishCheckout(order, trySync) {
+        activeOrder = null;
+        localStorage.removeItem(CHECKOUT_KEY);
+        const routes = window.umiCheckoutConfig.routes;
+        const goToOrder = () => { window.location.href = routes.orderBase + '/' + encodeURIComponent(order.order_number); };
+
+        if (!trySync) { goToOrder(); return; }
+
+        // Cadangan webhook: minta server mengecek status ke Midtrans sebelum pindah halaman.
+        fetch(routes.syncBase + '/' + order.order_id + '/sync', {
+            headers: { 'Accept': 'application/json' }
+        }).finally(goToOrder);
+    }
+
+    async function loadDeliveryCost() {
+    const priceEl = document.getElementById('deliveryPrice');
+    if (priceEl) priceEl.textContent = 'Menghitung...';
+
+    try {
+        const res = await fetch(window.umiCheckoutConfig.routes.shippingCost, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.umiCheckoutConfig.csrfToken }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || 'Ongkir gagal dihitung.');
+
+        deliveryCost = Number(data.cost);
+        if (priceEl) priceEl.textContent = money(deliveryCost);
+
+        // Kurir, layanan, dan estimasi tiba diambil dari Raja Ongkir, bukan tulisan tetap.
+        const info = document.querySelector('[data-shipping-type="delivery"] .shipping-info');
+        if (info) {
+            info.innerHTML = `<h4>Dikirim <span class="badge-rekomendasi">Reguler</span></h4>
+                <p>${escapeHtml(data.courier)} ${escapeHtml(data.service)}</p>
+                <p>Estimasi tiba: ${escapeHtml(data.etd || '-')}</p>`;
+        }
+    } catch (error) {
+        deliveryCost = null;
+        if (priceEl) priceEl.textContent = 'Belum tersedia';
+        const failInfo = document.querySelector('[data-shipping-type="delivery"] .shipping-info');
+        if (failInfo) {
+            failInfo.innerHTML = `<h4>Dikirim <span class="badge-rekomendasi">Reguler</span></h4>
+                <p>Ongkir belum tersedia</p>
+                <p>Lengkapi alamat dan kecamatan/kota</p>`;
+        }
+        if (address) showToast(error.message, 'error');
+    }
+
+    if (shippingType === 'delivery') {
+        shippingCost = Number(deliveryCost || 0);
+        renderTotals();
+    }
+}
 
     document.addEventListener('DOMContentLoaded', function () {
         getCart();
         renderAddress();
         renderItems();
         renderTotals();
+        loadDeliveryCost();
+        
+        const destInput = document.getElementById('editDestination');
+        const destId = document.getElementById('editDestinationId');
+        const destBox = document.getElementById('destinationResults');
+        let destTimer;
+        
+        destInput?.addEventListener('input', () => {
+            destId.value = '';
+            clearTimeout(destTimer);
+            const q = destInput.value.trim();
+            if (q.length < 3) { destBox.innerHTML = ''; return; }
+            
+            destTimer = setTimeout(async () => {
+                const res = await fetch(`${window.umiCheckoutConfig.routes.destinationSearch}?search=${encodeURIComponent(q)}`, {
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                const body = await res.json().catch(() => []);
+                if (!res.ok) {
+                    destBox.innerHTML = '';
+                    showToast((body && body.message) || 'Pencarian lokasi gagal.', 'error');
+                    return;
+                }
+                const list = Array.isArray(body) ? body : [];
+                destBox.innerHTML = list.length ? '' : '<div style="padding:8px 12px;color:#64748b">Lokasi tidak ditemukan.</div>';
+                list.forEach(d => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.textContent = d.label;
+                    b.addEventListener('click', () => {
+                        destInput.value = d.label;
+                        destId.value = d.id;
+                        destBox.innerHTML = '';
+                    });
+                    destBox.appendChild(b);
+                });
+            }, 350);
+        });
 
         document.getElementById('btnOpenUbahAlamat')?.addEventListener('click', openAddressModal);
         document.getElementById('closeUbahModal')?.addEventListener('click', closeAddressModal);
@@ -328,5 +466,8 @@
         document.addEventListener('keydown', event => {
             if (event.key === 'Escape') closeAddressModal();
         });
+
+        // Belum punya alamat: munculkan popup untuk mengisi (dipasang paling akhir).
+        if (!address) openAddressModal();
     });
 })();

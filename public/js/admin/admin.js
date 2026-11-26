@@ -66,3 +66,14 @@ $$('[data-modal]').forEach((modal) =>
         if (e.target === modal || e.target.closest('[data-modal-close]')) modal.classList.remove('is-open');
     })
 );
+
+/* Pesan sukses hilang otomatis setelah 5 detik (memudar lalu dihapus) */
+(() => {
+    document.querySelectorAll('.alert--success, .settings-alert-success').forEach((el) => {
+        setTimeout(() => {
+            el.style.transition = 'opacity .4s ease';
+            el.style.opacity = '0';
+            setTimeout(() => el.remove(), 400);
+        }, 5000);
+    });
+})();

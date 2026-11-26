@@ -1,4 +1,3 @@
-{{-- Dipakai create & edit. $product = null saat tambah produk. --}}
 @php
     $isEdit = ! is_null($product);
     $val = fn ($key, $default = '') => old($key, $product?->{$key} ?? $default);
@@ -9,272 +8,469 @@
         return $n === null ? '' : number_format($n, 0, ',', '.');
     };
     $allSizes = ['S', 'M', 'L', 'XL', 'XXL', 'All Size'];
-    $materials = ['Katun Rayon Twill', 'Crinkle Airflow', 'Ceruty Babydoll', 'Voal Ultrafine'];
     $couriersSel = old('couriers', $product->couriers ?? array_keys($couriers));
+
+    $details = $product->details ?? [];
+    $spec = fn ($label) => collect($details['specs'] ?? [])->firstWhere('label', $label)['value'] ?? '';
+
+    $colorNames = collect($product->colors ?? [])->pluck('name')->all();
+    $allPhotos = $isEdit ? $product->productPhotos : collect();
+    $galleryCfg = [
+        'coverId' => $allPhotos->first()?->id,
+        'hasPhotos' => $allPhotos->isNotEmpty(),
+        'items' => $allPhotos
+            ->reject(fn ($p) => in_array($p->label, $colorNames, true))
+            ->map(fn ($p) => ['id' => $p->id, 'src' => \App\Models\Product::photoUrl($p->path), 'label' => $p->label])
+            ->values()->all(),
+    ];
+    $colorPhotoByName = $allPhotos->filter(fn ($p) => in_array($p->label, $colorNames, true))->keyBy('label');
     $variantCfg = [
-        'colors' => $product->colors ?? [],
+        'colors' => collect($product->colors ?? [])->map(fn ($c) => $c + [
+            'photo' => ($ph = $colorPhotoByName->get($c['name'])) ? \App\Models\Product::photoUrl($ph->path) : null,
+        ])->all(),
         'sizes' => $product->sizes ?? [],
         'rows' => $product->variants ?? [],
         'palette' => $colorPalette,
     ];
+
+    $sizeChartCfg = old('size_chart', $details['size_chart'] ?? null) ?: [];
+    $sizeChartCfg = [
+        'headers' => $sizeChartCfg['headers'] ?? ['Ukuran', 'Lingkar Dada (cm)', 'Panjang Baju (cm)', 'Rekomendasi BB'],
+        'rows' => $sizeChartCfg['rows'] ?? [],
+    ];
+
+    $pointLists = [
+        'advantages' => ['Keunggulan Produk', 'Bahan adem dan jatuh.'],
+        'care' => ['Instruksi Perawatan', 'Cuci dengan air dingin.'],
+    ];
 @endphp
 
 <form method="POST" enctype="multipart/form-data" novalidate data-product-form
-      action="{{ $isEdit ? route('admin.products.update', $product->id) : route('admin.products.store') }}" class="form-fill">
+      action="{{ $isEdit ? route('admin.products.update', $product->id) : route('admin.products.store') }}"
+      class="form-fill studio-form">
     @csrf
     @if ($isEdit) @method('PUT') @endif
 
-    <div class="product-layout">
-        {{-- ================= KOLOM KIRI ================= --}}
-        <div class="product-col">
+    <div class="product-wizard" data-product-wizard>
+        <nav aria-label="Tahapan pengisian produk" class="studio-steps">
+            <button type="button" data-wizard-step="1" class="studio-step-tab is-active">
+                <span>1. Info &amp; Foto</span>
+            </button>
+            <button type="button" data-wizard-step="2" class="studio-step-tab">
+                <span>2. Varian &amp; Stok</span>
+            </button>
+            <button type="button" data-wizard-step="3" class="studio-step-tab">
+                <span>3. Detail &amp; Ukuran</span>
+            </button>
+            <button type="button" data-wizard-step="4" class="studio-step-tab">
+                <span>4. Harga &amp; Kirim</span>
+            </button>
+        </nav>
 
-            {{-- 1. Informasi dasar --}}
-            <section class="form-card">
-                <header class="form-card__head">
-                    <span class="step">1</span>
-                    <div><h2>Informasi Dasar Produk</h2><p>Judul utama, deskripsi busana, kategori katalog, dan identifikasi stok.</p></div>
-                    <span class="tag">Wajib Diisi</span>
-                </header>
-                <div class="stack">
-                    <div class="field">
-                        <div class="field__row">
-                            <label class="field__label" for="name">Nama Produk Busana <i>*</i></label>
-                            <span class="field__meta" data-name-count>0 / 100 karakter</span>
-                        </div>
-                        <input type="text" id="name" name="name" class="input @error('name') is-invalid @enderror" maxlength="100" required
-                               value="{{ $val('name') }}" placeholder="Contoh: Gamis Silk Motif Floral Ayana Series">
-                        <span class="field__hint">Sertakan jenis busana, bahan kain, dan nama model agar mudah dicari pelanggan.</span>
-                        @error('name')<span class="field__error">{{ $message }}</span>@enderror
-                    </div>
+        <div class="studio-grid">
+            {{-- ================= KOLOM KIRI ================= --}}
+            <div class="studio-main">
 
-                    <div class="form-grid">
-                        <div class="field">
-                            <label class="field__label" for="category">Kategori Utama <i>*</i></label>
-                            <select id="category" name="category" class="select @error('category') is-invalid @enderror" required>
-                                <option value="" disabled @selected(! $val('category'))>Pilih kategori</option>
-                                @foreach ($categories as $cat)
-                                    <option value="{{ $cat }}" @selected($val('category') === $cat)>{{ $cat }}</option>
-                                @endforeach
-                            </select>
-                            @error('category')<span class="field__error">{{ $message }}</span>@enderror
-                        </div>
-                        <div class="field">
-                            <label class="field__label" for="material">Bahan / Material Kain</label>
-                            <input type="text" id="material" name="material" class="input" value="{{ $val('material') }}" placeholder="Contoh: Silk Premium &amp; Furing Rayon">
-                        </div>
-                    </div>
+                {{-- STEP 1: Informasi Dasar --}}
+                <section aria-labelledby="section-basic-info" data-wizard-panel="1" class="studio-card wizard-visible">
+                    <header class="studio-card__head">
+                        <h2 id="section-basic-info" class="studio-card__title">Informasi Dasar Produk</h2>
+                    </header>
 
-                    <div class="chips-row">
-                        <span>Rekomendasi bahan:</span>
-                        @foreach ($materials as $m)
-                            <button type="button" class="chip-btn" data-material="{{ $m }}">{{ $m }}</button>
-                        @endforeach
-                    </div>
-
-                    <div class="form-grid">
-                        <div class="field">
-                            <div class="field__row">
-                                <label class="field__label" for="sku">Kode Induk / SKU Toko <i>*</i></label>
-                                <button type="button" class="field__link" data-sku-auto><x-admin.icon name="refresh" :size="13" /> Buat Otomatis</button>
+                    <div class="studio-stack">
+                        <div class="studio-field">
+                            <div class="studio-field__top">
+                                <label for="name" class="studio-label">
+                                    Nama Produk Busana <span class="studio-req">*</span>
+                                </label>
+                                <span id="name-char-count" data-name-count class="studio-counter">0 / 100</span>
                             </div>
-                            <input type="text" id="sku" name="sku" class="input" required value="{{ $val('sku') }}" placeholder="UMI-GMS-AYN01">
+                            <input type="text" id="name" name="name" maxlength="100" required
+                                   value="{{ $val('name') }}" placeholder="Contoh: Gamis Silk Motif Floral Ayana Series"
+                                   class="studio-control @error('name') is-invalid @enderror">
+                            @error('name')<span class="studio-error">{{ $message }}</span>@enderror
                         </div>
-                        <div class="field">
-                            <label class="field__label" for="label">Label / Koleksi Toko</label>
-                            <input type="text" id="label" name="label" class="input" value="{{ $val('label') }}" placeholder="Contoh: Edisi Ramadhan 2025, Best Seller">
-                        </div>
-                    </div>
 
-                    <div class="field">
-                        <div class="field__row">
-                            <label class="field__label" for="description">Deskripsi Lengkap Busana <i>*</i></label>
-                            <span class="field__meta">Gunakan panduan ukuran &amp; busui-friendly</span>
-                        </div>
-                        <div class="editor">
-                            <div class="editor__bar">
-                                <button type="button" data-fmt="**" title="Tebal" aria-label="Tebal"><b>B</b></button>
-                                <button type="button" data-fmt="_" title="Miring" aria-label="Miring"><i>I</i></button>
-                                <button type="button" data-fmt="__" title="Garis bawah" aria-label="Garis bawah"><u>U</u></button>
-                                <button type="button" data-fmt="ul" title="Daftar poin" aria-label="Daftar poin">•</button>
-                                <button type="button" data-fmt="ol" title="Daftar angka" aria-label="Daftar angka">1.</button>
-                                <span class="editor__sep"></span>
-                                <button type="button" class="editor__tpl" data-template>Pakai Format Standar Umi</button>
+                        <div class="studio-row-3">
+                            <div class="studio-field">
+                                <label for="category" class="studio-label">
+                                    Kategori Utama <span class="studio-req">*</span>
+                                </label>
+                                <select id="category" name="category" required
+                                        class="studio-select @error('category') is-invalid @enderror">
+                                    <option value="" disabled @selected(! $val('category'))>Pilih kategori</option>
+                                    @foreach ($categories as $cat)
+                                        <option value="{{ $cat }}" @selected($val('category') === $cat)>{{ $cat }}</option>
+                                    @endforeach
+                                </select>
+                                @error('category')<span class="studio-error">{{ $message }}</span>@enderror
                             </div>
-                            <textarea id="description" name="description" rows="9" required placeholder="Ceritakan keunggulan, bahan, dan detail busana...">{{ $val('description') }}</textarea>
+
+                            <div class="studio-field">
+                                <label for="label" class="studio-label">Label / Koleksi</label>
+                                <input type="text" id="label" name="label" value="{{ $val('label') }}"
+                                       placeholder="Contoh: Koleksi Terbaru" class="studio-control">
+                            </div>
+
+                            <div class="studio-field">
+                                <label for="sku" class="studio-label">
+                                    SKU Toko <span class="studio-req">*</span>
+                                </label>
+                                <div class="studio-sku-group">
+                                    <input type="text" id="sku" name="sku" required value="{{ $val('sku') }}"
+                                           placeholder="UMI-GMS-01"
+                                           class="studio-control studio-control--mono @error('sku') is-invalid @enderror">
+                                    <button id="btn-generate-sku" type="button" data-sku-auto
+                                            title="Buat SKU otomatis" aria-label="Buat SKU otomatis"
+                                            class="studio-icon-btn">
+                                        <iconify-icon icon="lucide:refresh-cw" width="16" height="16" aria-hidden="true"></iconify-icon>
+                                    </button>
+                                </div>
+                                @error('sku')<span class="studio-error">{{ $message }}</span>@enderror
+                            </div>
                         </div>
-                        @error('description')<span class="field__error">{{ $message }}</span>@enderror
                     </div>
-                </div>
-            </section>
+                </section>
 
-            {{-- 2. Foto & galeri --}}
-            <section class="form-card" data-gallery data-initial="{{ json_encode($product->photos ?? []) }}">
-                <header class="form-card__head">
-                    <span class="step">2</span>
-                    <div><h2>Foto &amp; Galeri Produk</h2><p>Upload foto asli busana dari sudut tampak depan, samping, dan detail serat kain.</p></div>
-                    <span class="tag" data-gallery-count>0 / 5 Foto Terpasang</span>
-                </header>
-                <label class="dropzone" data-dropzone>
-                    <input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple>
-                    <span class="dropzone__icon"><x-admin.icon name="cloud-upload" :size="24" /></span>
-                    <span>Tarik &amp; letakkan foto di sini, atau <u>klik untuk memilih file</u></span>
-                    <small>Format didukung: JPG, PNG, WEBP (maksimal 5MB per berkas). Resolusi ideal 1200 × 1200 piksel (1:1).</small>
-                </label>
-                <span class="field__error" data-gallery-error></span>
-                <div class="thumbs" data-gallery-grid></div>
-            </section>
+                {{-- STEP 1: Foto & Galeri --}}
+                <section aria-labelledby="section-gallery" data-gallery data-initial="{{ json_encode($galleryCfg) }}"
+                         data-wizard-panel="1" class="studio-card wizard-visible">
+                    <header class="studio-card__head">
+                        <h2 id="section-gallery" class="studio-card__title">Foto &amp; Galeri Produk</h2>
+                        <span id="photo-count-badge" data-gallery-count class="studio-pill-muted">0 Foto Terpasang</span>
+                    </header>
 
-            {{-- 3. Varian --}}
-            <section class="form-card">
-                <header class="form-card__head">
-                    <span class="step">3</span>
-                    <div><h2>Varian Produk (Warna &amp; Ukuran)</h2><p>Atur kombinasi warna dan ukuran serta ketersediaan stok tiap varian.</p></div>
-                    <label class="switch"><span>Aktifkan Varian</span>
-                        <input type="checkbox" name="variants_enabled" value="1" data-variants-toggle @checked(old('variants_enabled', true))>
-                        <span class="switch__track"></span>
+                    <label class="studio-dropzone" data-dropzone>
+                        <div class="studio-dropzone__icon">
+                            <iconify-icon icon="lucide:image-plus" width="22" height="22" aria-hidden="true"></iconify-icon>
+                        </div>
+                        <div class="studio-dropzone__text">
+                            <span class="studio-dropzone__title">Tarik &amp; letakkan foto di sini, atau klik untuk memilih file</span>
+                            <span class="studio-dropzone__hint">
+                                Format JPG, PNG, WEBP (maks. 5MB). Resolusi ideal 1200 × 1200 piksel (1:1). Foto pertama menjadi sampul katalog.
+                            </span>
+                        </div>
+                        <input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple class="sr-only">
                     </label>
-                </header>
 
-                <fieldset class="reset" data-variants-panel data-initial="{{ json_encode($variantCfg) }}">
-                    <div class="field__row">
-                        <h3 class="sub-title">1. Pilihan Warna Busana</h3>
-                        <button type="button" class="field__link" data-add-color><x-admin.icon name="plus-circle" :size="14" /> Tambah Warna Baru</button>
-                    </div>
-                    <div class="color-form is-hidden" data-color-form>
-                        <input type="text" class="input" data-color-name placeholder="Nama warna, mis. Mocca Warm" maxlength="30">
-                        <input type="color" class="color-input" data-color-hex value="#8B6B5A" aria-label="Pilih warna">
-                        <button type="button" class="btn btn--primary" data-color-submit>Tambah</button>
-                    </div>
-                    <div class="color-list" data-colors></div>
+                    <span class="studio-error" data-gallery-error></span>
+                    <div id="photo-preview-grid" data-gallery-grid class="studio-thumbs is-hidden"></div>
+                    <div data-removed-photos></div>
+                </section>
 
-                    <h3 class="sub-title">2. Pilihan Ukuran (Size)</h3>
-                    <div class="size-list">
-                        @foreach ($allSizes as $size)
-                            <button type="button" class="size-btn" data-size="{{ $size }}" aria-pressed="false">{{ $size }}</button>
-                        @endforeach
-                    </div>
+                {{-- STEP 2: Varian & Stok --}}
+                <section aria-labelledby="section-variants" data-wizard-panel="2" class="studio-card">
+                    <header class="studio-card__head">
+                        <h2 id="section-variants" class="studio-card__title">Varian Produk (Warna &amp; Ukuran)</h2>
+                    </header>
 
-                    <div class="table-wrap variant-wrap">
-                        <table class="variant-table">
-                            <thead><tr><th>Kombinasi Variasi</th><th>Harga Tambahan</th><th>Stok Awal</th><th>SKU Khusus Varian</th><th>Status</th></tr></thead>
-                            <tbody data-variant-body></tbody>
+                    <div data-variants-panel data-initial="{{ json_encode($variantCfg) }}" class="studio-stack">
+                        <div class="studio-field">
+                            <div class="studio-color-head">
+                                <span class="studio-label">1. Pilihan Warna Busana</span>
+                                <button id="btn-add-color" type="button" data-add-color class="studio-btn-outline-sm">
+                                    <span>+ Tambah Warna</span>
+                                </button>
+                            </div>
+
+                            <div id="custom-color-form" data-color-form class="studio-custom-color is-hidden">
+                                <input id="custom-color-picker" type="color" data-color-hex value="#6B4F4B"
+                                       aria-label="Pilih warna" class="studio-color-picker">
+                                <input id="custom-color-name" type="text" data-color-name maxlength="30"
+                                       placeholder="Nama warna baru (mis. Olive)" class="studio-control">
+                                <button id="btn-save-color" type="button" data-color-submit class="studio-btn-primary-sm">
+                                    Simpan
+                                </button>
+                            </div>
+
+                            <div class="studio-chip-row" data-color-suggest></div>
+                            <div id="color-chips-container" data-colors class="studio-color-row"></div>
+                            <span class="studio-error" data-color-error></span>
+                            <span class="studio-error" data-color-photo-error></span>
+                        </div>
+
+                        <div class="studio-field">
+                            <span class="studio-label">2. Pilihan Ukuran (Size)</span>
+                            <div class="studio-chip-row">
+                                @foreach ($allSizes as $size)
+                                    <button type="button" data-size="{{ $size }}" aria-pressed="false" class="studio-size-chip">
+                                        {{ $size }}
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div class="studio-table-box">
+                            <table class="studio-table">
+                                <thead>
+                                    <tr>
+                                        <th>Kombinasi Variasi</th>
+                                        <th>Harga Tambahan</th>
+                                        <th>Stok Awal</th>
+                                        <th>SKU Variant</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="variant-matrix-body" data-variant-body>
+                                    <tr>
+                                        <td colspan="5" class="studio-table__empty">
+                                            Pilih warna dan ukuran untuk membuat kombinasi varian.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                {{-- STEP 3: Deskripsi & Detail Produk --}}
+                <section aria-labelledby="section-description" data-wizard-panel="3" class="studio-card">
+                    <header class="studio-card__head">
+                        <h2 id="section-description" class="studio-card__title">Deskripsi &amp; Detail Produk</h2>
+                    </header>
+
+                    <div class="studio-stack">
+                        <div class="studio-field">
+                            <label for="description" class="studio-label">
+                                Deskripsi Singkat Busana <span class="studio-req">*</span>
+                            </label>
+                            <textarea id="description" name="description" rows="3" required
+                                      placeholder="Contoh: Kemeja oversize berbahan katun linen yang ringan dan jatuh."
+                                      class="studio-textarea @error('description') is-invalid @enderror">{{ $val('description') }}</textarea>
+                            @error('description')<span class="studio-error">{{ $message }}</span>@enderror
+                        </div>
+
+                        <div class="studio-row-3">
+                            <div class="studio-field">
+                                <label for="material" class="studio-label">Bahan Utama</label>
+                                <input type="text" id="material" name="material" maxlength="100"
+                                       value="{{ $val('material') }}" placeholder="Katun Linen" class="studio-control">
+                            </div>
+                            <div class="studio-field">
+                                <label for="fit" class="studio-label">Potongan</label>
+                                <input type="text" id="fit" name="fit" maxlength="100"
+                                       value="{{ old('fit', $spec('Potongan')) }}" placeholder="Oversize loose fit" class="studio-control">
+                            </div>
+                            <div class="studio-field">
+                                <label for="thickness" class="studio-label">Ketebalan</label>
+                                <input type="text" id="thickness" name="thickness" maxlength="100"
+                                       value="{{ old('thickness', $spec('Ketebalan')) }}" placeholder="Ringan, tidak menerawang" class="studio-control">
+                            </div>
+                        </div>
+
+                        <div class="studio-row-2">
+                            @foreach ($pointLists as $listKey => [$listTitle, $listHint])
+                                @php
+                                    $items = old($listKey, $details[$listKey] ?? []);
+                                    if (! count($items)) $items = [''];
+                                @endphp
+                                <div class="studio-field" data-list="{{ $listKey }}">
+                                    <div class="studio-color-head">
+                                        <span class="studio-label">{{ $listTitle }}</span>
+                                        <button type="button" data-list-add class="studio-btn-outline-sm">
+                                            <span>+ Tambah</span>
+                                        </button>
+                                    </div>
+                                    <div class="studio-stack" data-list-rows>
+                                        @foreach ($items as $item)
+                                            <div class="studio-list-row">
+                                                <input type="text" name="{{ $listKey }}[]" maxlength="200" value="{{ $item }}"
+                                                       placeholder="{{ $listHint }}" class="studio-control">
+                                                <button type="button" aria-label="Hapus poin" data-list-rm class="studio-del-btn">
+                                                    <iconify-icon icon="lucide:trash-2" width="16" height="16" aria-hidden="true"></iconify-icon>
+                                                </button>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                    <template data-list-tpl>
+                                        <div class="studio-list-row">
+                                            <input type="text" name="{{ $listKey }}[]" maxlength="200"
+                                                   placeholder="{{ $listHint }}" class="studio-control">
+                                            <button type="button" aria-label="Hapus poin" data-list-rm class="studio-del-btn">
+                                                <iconify-icon icon="lucide:trash-2" width="16" height="16" aria-hidden="true"></iconify-icon>
+                                            </button>
+                                        </div>
+                                    </template>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                </section>
+
+                {{-- STEP 3: Panduan Ukuran --}}
+                <section aria-labelledby="section-size-chart" data-sizechart data-initial="{{ json_encode($sizeChartCfg) }}"
+                         data-wizard-panel="3" class="studio-card">
+                    <header class="studio-card__head">
+                        <div class="studio-card__head-left">
+                            <h2 id="section-size-chart" class="studio-card__title">Panduan Ukuran</h2>
+                            <span class="studio-pill-muted">Opsional</span>
+                        </div>
+                        <div class="studio-chip-row">
+                            <button id="btn-add-chart-row" type="button" data-sc-add-row class="studio-btn-outline-sm">
+                                <span>+ Tambah Baris</span>
+                            </button>
+                            <button id="btn-fill-from-sizes" type="button" data-sc-fill class="studio-btn-outline-sm">
+                                <span>Isi dari Ukuran Terpilih</span>
+                            </button>
+                        </div>
+                    </header>
+
+                    <div class="studio-table-box">
+                        <table class="studio-table">
+                            <thead data-sc-head></thead>
+                            <tbody id="size-chart-body" data-sc-body></tbody>
                         </table>
                     </div>
-                </fieldset>
-            </section>
-        </div>
+                </section>
 
-        {{-- ================= KOLOM KANAN ================= --}}
-        <div class="product-col">
+                {{-- STEP 4: Harga, Stok & Kesiapan --}}
+                <section aria-labelledby="section-pricing" data-wizard-panel="4" class="studio-card">
+                    <header class="studio-card__head">
+                        <h2 id="section-pricing" class="studio-card__title">Harga, Stok &amp; Kesiapan</h2>
+                    </header>
 
-            {{-- 4. Harga --}}
-            <section class="form-card">
-                <header class="form-card__head">
-                    <span class="step">4</span>
-                    <div><h2>Harga &amp; Keuntungan</h2><p>Tetapkan modal serta harga jual retail.</p></div>
-                </header>
-                <div class="stack">
-                    <div class="field">
-                        <label class="field__label" for="cost_price">Harga Modal / HPP Satuan</label>
-                        <div class="prefix-input"><span>Rp</span><input type="text" inputmode="numeric" id="cost_price" name="cost_price" class="input" data-money value="{{ $money('cost_price') }}" placeholder="0"></div>
-                        <span class="field__hint">Biaya jahit kain konveksi per helai.</span>
-                    </div>
-                    <div class="field">
-                        <label class="field__label" for="price">Harga Jual Normal <i>*</i></label>
-                        <div class="prefix-input prefix-input--accent"><span>Rp</span><input type="text" inputmode="numeric" id="price" name="price" class="input @error('price') is-invalid @enderror" data-money required value="{{ $money('price') }}" placeholder="0"></div>
-                        @error('price')<span class="field__error">{{ $message }}</span>@enderror
-                        <span class="field__hint field__hint--accent" data-margin></span>
-                    </div>
-                    <div class="field">
-                        <label class="field__label" for="promo_price">Harga Coret / Promosi (Opsional)</label>
-                        <div class="prefix-input"><span>Rp</span><input type="text" inputmode="numeric" id="promo_price" name="promo_price" class="input" data-money value="{{ $money('promo_price') }}" placeholder="0"></div>
-                        <span class="field__hint">Akan ditampilkan dengan coretan untuk menarik minat pembeli.</span>
-                    </div>
-                </div>
-            </section>
-
-            {{-- 5. Inventaris --}}
-            <section class="form-card">
-                <header class="form-card__head">
-                    <span class="step">5</span>
-                    <div><h2>Inventaris &amp; Ketersediaan</h2><p>Kontrol batas minimum dan status PO.</p></div>
-                </header>
-                <div class="stack">
-                    <div class="field">
-                        <div class="field__row">
-                            <label class="field__label" for="stock">Total Stok Terhitung</label>
-                            <span class="tag" data-stock-mode>Otomatis dari varian</span>
+                    <div class="studio-row-2">
+                        <div class="studio-field">
+                            <label for="cost_price" class="studio-label">Harga Modal / HPP</label>
+                            <div class="studio-affix">
+                                <span class="studio-affix__prefix">Rp</span>
+                                <input id="cost_price" name="cost_price" type="text" inputmode="numeric" data-money
+                                       value="{{ $money('cost_price') }}" placeholder="0"
+                                       class="studio-control studio-control--mono studio-control--has-prefix">
+                            </div>
                         </div>
-                        <div class="suffix-input"><input type="number" min="0" id="stock" name="stock" class="input" data-stock-total value="{{ $val('stock', 0) }}"><span>Pcs</span></div>
-                    </div>
-                    <div class="field">
-                        <label class="field__label" for="stock_alert">Peringatan Stok Menipis (Alarm)</label>
-                        <div class="suffix-input"><input type="number" min="0" id="stock_alert" name="stock_alert" class="input" value="{{ $val('stock_alert', 5) }}"><span>Pcs</span></div>
-                        <span class="field__hint">Umi akan menerima notifikasi jika sisa stok di bawah angka ini.</span>
-                    </div>
-                    <div class="field">
-                        <span class="field__label">Status Kesiapan Produk</span>
-                        <div class="seg">
-                            <label class="seg__opt"><input type="radio" name="readiness" value="ready" @checked($val('readiness', 'ready') === 'ready')><span><b>Ready Stock</b><small>Siap Kirim</small></span></label>
-                            <label class="seg__opt"><input type="radio" name="readiness" value="po" @checked($val('readiness', 'ready') === 'po')><span><b>Pre-Order (PO)</b><small>Estimasi 7–10 hari</small></span></label>
+
+                        <div class="studio-field">
+                            <label for="price" class="studio-label">
+                                Harga Jual Normal <span class="studio-req">*</span>
+                            </label>
+                            <div class="studio-affix">
+                                <span class="studio-affix__prefix">Rp</span>
+                                <input id="price" name="price" type="text" inputmode="numeric" data-money required
+                                       value="{{ $money('price') }}" placeholder="0"
+                                       class="studio-control studio-control--mono studio-control--has-prefix @error('price') is-invalid @enderror">
+                            </div>
+                            @error('price')<span class="studio-error">{{ $message }}</span>@enderror
+                            <span class="studio-margin" data-margin></span>
                         </div>
                     </div>
-                </div>
-            </section>
 
-            {{-- 6. Berat & ekspedisi --}}
-            <section class="form-card">
-                <header class="form-card__head">
-                    <span class="step">6</span>
-                    <div><h2>Berat &amp; Ekspedisi</h2><p>Hitungan ongkos kirim kurir otomatis.</p></div>
-                </header>
-                <div class="stack">
-                    <div class="field">
-                        <label class="field__label" for="weight">Berat Paket Busana <i>*</i></label>
-                        <div class="suffix-input"><input type="number" min="1" id="weight" name="weight" class="input @error('weight') is-invalid @enderror" required value="{{ $val('weight') }}" placeholder="0"><span>Gram</span></div>
-                        <span class="field__hint">1 kg muat sekitar 2–3 potong gamis/tunik.</span>
-                        @error('weight')<span class="field__error">{{ $message }}</span>@enderror
-                    </div>
-                    <div class="field">
-                        <span class="field__label">Dimensi Paket (cm) <small class="text-muted">- Opsional</small></span>
-                        <div class="dims">
-                            <input type="number" min="0" name="length" class="input" value="{{ $val('length') }}" placeholder="P" aria-label="Panjang (cm)">
-                            <input type="number" min="0" name="width" class="input" value="{{ $val('width') }}" placeholder="L" aria-label="Lebar (cm)">
-                            <input type="number" min="0" name="height" class="input" value="{{ $val('height') }}" placeholder="T" aria-label="Tinggi (cm)">
+                    <div class="studio-row-2">
+                        <div class="studio-field">
+                            <label for="stock" class="studio-label">Total Stok Terhitung</label>
+                            <div class="studio-affix">
+                                <input id="stock" name="stock" type="number" min="0" data-stock-total
+                                       value="{{ $val('stock', 0) }}"
+                                       class="studio-control studio-control--mono studio-control--has-suffix">
+                                <span class="studio-affix__suffix">Pcs</span>
+                            </div>
+                            <span class="sr-only" data-stock-mode>Otomatis dari varian</span>
+                        </div>
+
+                        <div class="studio-field">
+                            <label for="stock_alert" class="studio-label">Alarm Stok Menipis</label>
+                            <div class="studio-affix">
+                                <input id="stock_alert" name="stock_alert" type="number" min="0"
+                                       value="{{ $val('stock_alert', 5) }}"
+                                       class="studio-control studio-control--mono studio-control--has-suffix">
+                                <span class="studio-affix__suffix">Pcs</span>
+                            </div>
                         </div>
                     </div>
-                    <div class="field">
-                        <span class="field__label">Pilihan Ekspedisi Aktif</span>
+
+                    <div class="studio-field">
+                        <span class="studio-label">Status Kesiapan Produk</span>
+                        <label class="studio-ready-card">
+                            <input type="radio" name="readiness" value="ready" @checked($val('readiness', 'ready') === 'ready') class="sr-only">
+                            <span class="studio-ready-card__title">Ready Stock</span>
+                            <span class="studio-ready-card__sub">Siap Kirim</span>
+                        </label>
+                    </div>
+                </section>
+
+                {{-- STEP 4: Berat & Ekspedisi --}}
+                <section aria-labelledby="section-shipping" data-wizard-panel="4" class="studio-card">
+                    <header class="studio-card__head">
+                        <h2 id="section-shipping" class="studio-card__title">Berat &amp; Ekspedisi</h2>
+                    </header>
+
+                    <div class="studio-row-2">
+                        <div class="studio-field">
+                            <label for="weight" class="studio-label">
+                                Berat Paket Busana <span class="studio-req">*</span>
+                            </label>
+                            <div class="studio-affix">
+                                <input id="weight" name="weight" type="number" min="0" required
+                                       value="{{ $val('weight', 0) }}"
+                                       class="studio-control studio-control--mono studio-control--has-suffix @error('weight') is-invalid @enderror">
+                                <span class="studio-affix__suffix">Gram</span>
+                            </div>
+                            @error('weight')<span class="studio-error">{{ $message }}</span>@enderror
+                        </div>
+
+                        <div class="studio-field">
+                            <span class="studio-label">Dimensi Paket (cm)</span>
+                            <div class="studio-dims">
+                                <input type="number" min="0" name="length" value="{{ $val('length') }}" aria-label="Panjang" placeholder="P"
+                                       class="studio-control studio-control--mono">
+                                <input type="number" min="0" name="width" value="{{ $val('width') }}" aria-label="Lebar" placeholder="L"
+                                       class="studio-control studio-control--mono">
+                                <input type="number" min="0" name="height" value="{{ $val('height') }}" aria-label="Tinggi" placeholder="T"
+                                       class="studio-control studio-control--mono">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="studio-couriers">
                         @foreach ($couriers as $key => [$label, $icon])
-                            <label class="ship-opt">
-                                <x-admin.icon :name="$icon" :size="20" />
-                                <span>{{ $label }}</span>
+                            <label class="studio-courier-opt">
                                 <input type="checkbox" name="couriers[]" value="{{ $key }}" @checked(in_array($key, $couriersSel))>
+                                <span>{{ $label }}</span>
                             </label>
                         @endforeach
                     </div>
-                </div>
-            </section>
+                </section>
+            </div>
 
-            {{-- 7. Visibilitas --}}
-            <section class="form-card">
-                <header class="form-card__head">
-                    <span class="step">7</span>
-                    <div><h2>Visibilitas &amp; Promosi</h2><p>Tampilkan ke calon pembeli di etalase web.</p></div>
-                </header>
-                <div class="stack">
-                    <div class="toggle-row">
-                        <div><b>Tayangkan di Etalase</b><small>Langsung bisa dibeli pelanggan</small></div>
-                        <label class="switch"><input type="checkbox" name="is_active" value="1" @checked(old('is_active', $product->active ?? true))><span class="switch__track"></span><span class="sr-only">Tayangkan di etalase</span></label>
+            {{-- ================= KOLOM KANAN: PRATINJAU & NAVIGASI ================= --}}
+            <aside class="studio-aside" data-catalog-preview>
+                <section aria-labelledby="section-live-preview" class="studio-card">
+                    <header class="studio-card__head">
+                        <h2 id="section-live-preview" class="studio-card__title">Pratinjau Katalog</h2>
+                    </header>
+
+                    <div class="studio-preview-box">
+                        <div id="preview-cover-box" data-preview-cover class="studio-preview-cover">
+                            <iconify-icon icon="lucide:shirt" width="28" height="28" aria-hidden="true"></iconify-icon>
+                            <span>Sampul Produk (1:1)</span>
+                        </div>
+                        <div class="studio-preview-body">
+                            <span id="preview-category" data-preview-category class="studio-preview-cat">Kategori</span>
+                            <p id="preview-name" data-preview-name class="studio-preview-name">
+                                Gamis Silk Motif Floral Ayana Series
+                            </p>
+                            <div id="preview-price" data-preview-price class="studio-preview-price">Rp 0</div>
+                            <div id="preview-colors" data-preview-colors class="studio-preview-colors">
+                                <span>Belum ada warna dipilih</span>
+                            </div>
+                        </div>
                     </div>
-                    <label class="feature-row">
-                        <input type="checkbox" name="is_featured" value="1" @checked(old('is_featured', $product->featured ?? false))>
-                        <span><b><x-admin.icon name="award" :size="15" /> Tandai Rekomendasi Beranda</b><small>Produk akan muncul pada carousel banner "Koleksi Favorit Pilihan Umi" di halaman depan toko.</small></span>
-                    </label>
-                </div>
-            </section>
+                </section>
 
-            <button type="submit" class="btn btn--primary btn--block"><x-admin.icon name="cloud-upload" :size="18" /> {{ $isEdit ? 'Simpan Perubahan' : 'Terbitkan Busana Sekarang' }}</button>
+                <div class="studio-nav-actions">
+                    <button id="btn-prev-step" type="button" data-wizard-prev class="studio-btn-prev is-hidden" disabled>
+                        <span>Sebelumnya</span>
+                    </button>
+
+                    <button id="btn-next-step" type="button" data-wizard-next class="studio-btn-next">
+                        <span id="btn-next-label">Lanjut: Varian &amp; Stok</span>
+                    </button>
+
+                    <button type="submit" data-wizard-submit class="studio-btn-next is-hidden">
+                        <span>{{ $isEdit ? 'Simpan Perubahan' : 'Terbitkan Produk' }}</span>
+                    </button>
+                </div>
+            </aside>
         </div>
     </div>
 </form>

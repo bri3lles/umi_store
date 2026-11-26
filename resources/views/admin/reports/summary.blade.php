@@ -3,114 +3,146 @@
 @section('title', 'Rekap Penjualan')
 
 @section('content')
-    @php $rp = fn ($n) => 'Rp ' . number_format($n, 0, ',', '.'); @endphp
+    @php
+        $rp = fn ($n) => 'Rp ' . number_format($n, 0, ',', '.');
+        $rangeLabels = ['today' => 'Hari Ini', 'week' => '7 Hari', 'month' => 'Bulan Ini', 'year' => 'Tahun Ini'];
+        $totalLabel = $rangeLabels[$range] ?? 'Rentang Kustom';
+        $hasZeroRows = $daily->contains(fn ($row) => $row['orders'] === 0);
+    @endphp
 
-    <div class="page-head">
-        <div>
-            <h1 class="page-title">Rekap Penjualan &amp; Laporan Keuangan</h1>
-            <p class="page-subtitle">Laporan performa omzet toko, keuntungan bersih, statistik produk terlaris, dan arus kas harian/bulanan.</p>
+    <div class="rk-page">
+        <div class="rk-head">
+            <div>
+                <h1 class="rk-head__title">Rekap Penjualan &amp; Laba Bersih</h1>
+                <p class="rk-head__sub">Arus pemasukan, harga pokok penjualan (HPP), dan laba bersih riil &middot; {{ $ranges[$range] }}.</p>
+            </div>
         </div>
-        <div class="page-actions">
-            <button type="button" class="btn btn--soft" data-print><x-admin.icon name="download" :size="17" /> Unduh Laporan</button>
-        </div>
-    </div>
 
-    <form method="GET" action="{{ route('admin.reports.index') }}" class="range-bar">
-        @foreach ($ranges as $key => $label)
-            <button type="submit" name="range" value="{{ $key }}" class="{{ $range === $key ? 'is-active' : '' }}">{{ $label }}</button>
-        @endforeach
-        <button type="button" class="range-bar__custom" disabled title="Segera hadir"><x-admin.icon name="calendar" :size="16" /> Pilih Rentang Kustom</button>
-    </form>
-
-    <div class="dash-grid report-grid" data-report-chart="{{ json_encode($chart) }}">
-        <section class="card card--pad chart-card">
-            <div class="chart-card__head">
-                <div>
-                    <span class="muted-label">Tren Penjualan &amp; Laba Harian</span>
-                    <p class="chart-card__desc">Dinamika transaksi omzet vs laba bersih {{ $ranges[$range] }}</p>
-                </div>
-                <div class="legend">
-                    <span><i class="legend__dot legend__dot--omzet"></i> Total Omzet</span>
-                    <span><i class="legend__dot legend__dot--laba"></i> Laba Bersih</span>
+        {{-- Ringkasan keuangan --}}
+        <section class="rk-summary" aria-label="Ringkasan keuangan periode ini">
+            <div class="rk-metric">
+                <span class="rk-metric__icon rk-metric__icon--primary"><x-admin.icon name="credit-card" :size="20" /></span>
+                <div class="rk-metric__body">
+                    <span class="rk-metric__label">Total Omzet</span>
+                    <strong class="rk-metric__value">{{ $rp($totals['omzet']) }}</strong>
                 </div>
             </div>
+            <div class="rk-metric">
+                <span class="rk-metric__icon rk-metric__icon--neutral"><x-admin.icon name="receipt" :size="20" /></span>
+                <div class="rk-metric__body">
+                    <span class="rk-metric__label">Modal (HPP)</span>
+                    <strong class="rk-metric__value">{{ $rp($totals['hpp']) }}</strong>
+                </div>
+            </div>
+            <div class="rk-metric">
+                <span class="rk-metric__icon rk-metric__icon--success"><x-admin.icon name="trending-up" :size="20" /></span>
+                <div class="rk-metric__body">
+                    <span class="rk-metric__label">Laba Bersih</span>
+                    <strong class="rk-metric__value rk-metric__value--success">{{ $rp($totals['laba']) }}</strong>
+                </div>
+            </div>
+            <div class="rk-metric">
+                <span class="rk-metric__icon rk-metric__icon--primary"><x-admin.icon name="package" :size="20" /></span>
+                <div class="rk-metric__body">
+                    <span class="rk-metric__label">Produk Terjual</span>
+                    <strong class="rk-metric__value">{{ $totals['qty'] }} Pcs</strong>
+                </div>
+            </div>
+        </section>
+
+        {{-- Rentang tanggal kustom --}}
+        <form method="GET" action="{{ route('admin.reports.index') }}" id="rk-custom" class="rk-custom {{ $range === 'custom' ? 'is-open' : '' }}" data-custom-bar>
+            <input type="hidden" name="range" value="custom">
+            <label>Dari <input type="date" name="from" value="{{ $customFrom }}" max="{{ now()->toDateString() }}" required class="input"></label>
+            <label>Sampai <input type="date" name="to" value="{{ $customTo }}" max="{{ now()->toDateString() }}" required class="input"></label>
+            <button type="submit" class="btn btn--primary">Terapkan</button>
+        </form>
+
+        {{-- Grafik tren --}}
+        <section class="rk-card" data-report-chart="{{ json_encode($chart) }}">
+            <header class="rk-card__head">
+                <h2 class="rk-card__title">Tren Penjualan &amp; Laba</h2>
+                <div class="rk-card__tools">
+                    <div class="rk-legend">
+                        <span><i class="rk-legend__dot rk-legend__dot--omzet"></i> Total Omzet</span>
+                        <span><i class="rk-legend__dot rk-legend__dot--laba"></i> Laba Bersih</span>
+                    </div>
+                    <form method="GET" action="{{ route('admin.reports.index') }}" class="rk-tabs" role="group" aria-label="Pilih rentang waktu grafik">
+                        @foreach ($rangeLabels as $key => $label)
+                            <button type="submit" name="range" value="{{ $key }}" class="{{ $range === $key ? 'is-active' : '' }}">{{ $label }}</button>
+                        @endforeach
+                        <button type="button" class="{{ $range === 'custom' ? 'is-active' : '' }}" data-custom-toggle aria-controls="rk-custom"><x-admin.icon name="calendar" :size="14" /> Rentang Kustom</button>
+                    </form>
+                </div>
+            </header>
             <div class="chart chart--dual">
                 <div class="chart__plot" data-chart-plot></div>
                 <div class="chart__labels" data-chart-labels></div>
             </div>
         </section>
 
-        <section class="card card--pad cat-card">
-            <div class="cat-card__head">
-                <h2>Kategori Produk Terlaris</h2>
-                <span class="tag">{{ $ranges[$range] }}</span>
-            </div>
-            <p class="cat-card__hint">Kontribusi omzet berdasarkan klaster katalog</p>
-            <div class="cat-list">
-                @foreach ($categories as $i => $cat)
-                    <div class="cat-row">
-                        <div class="cat-row__label"><i class="dot dot--{{ ['blue', 'blue', 'green', 'gray'][$i] ?? 'blue' }}"></i> {{ $cat['name'] }}</div>
-                        <div class="cat-row__value">{{ $cat['percent'] }}% <small>({{ $rp($cat['value']) }})</small></div>
-                        <div class="bar"><span style="width: {{ $cat['percent'] }}%; background: {{ ['#1D4ED8', '#1D4ED8', '#12B76A', '#98A2B3'][$i] ?? '#1D4ED8' }}"></span></div>
-                    </div>
-                @endforeach
-            </div>
-            <div class="fav-box">
-                <span class="fav-box__icon"><x-admin.icon name="star" :size="18" /></span>
-                <div><b>Produk Terfavorit</b><small>{{ $topProduct['name'] }}</small></div>
-                <span class="fav-box__count">{{ $topProduct['sold'] }} Terjual</span>
+        {{-- Tabel rekap --}}
+        <section class="rk-card">
+            <header class="rk-card__head">
+                <h2 class="rk-card__title">Rekap Penjualan</h2>
+                <div class="rk-card__tools">
+                    @if ($hasZeroRows)
+                        <button type="button" class="rk-toggle" data-zero-toggle aria-pressed="false">Tampilkan hari tanpa transaksi</button>
+                    @endif
+                    <form method="GET" action="{{ route('admin.reports.index') }}" class="rk-tabs" role="group" aria-label="Pilih rentang waktu rekap">
+                        @foreach ($rangeLabels as $key => $label)
+                            <button type="submit" name="range" value="{{ $key }}" class="{{ $range === $key ? 'is-active' : '' }}">{{ $label }}</button>
+                        @endforeach
+                        <button type="button" class="{{ $range === 'custom' ? 'is-active' : '' }}" data-custom-toggle aria-controls="rk-custom"><x-admin.icon name="calendar" :size="14" /> Rentang Kustom</button>
+                    </form>
+                </div>
+            </header>
+
+            <div class="rk-table-wrap">
+                <table class="rk-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Tanggal</th>
+                            <th scope="col">Transaksi</th>
+                            <th scope="col">Terjual</th>
+                            <th scope="col">Omzet</th>
+                            <th scope="col">HPP</th>
+                            <th scope="col">Laba Bersih</th>
+                            <th scope="col" class="rk-table__end">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($daily as $row)
+                            @php $empty = $row['orders'] === 0; @endphp
+                            <tr @class(['is-zero' => $empty])>
+                                <td>
+                                    <b>{{ $row['label'] }}</b>
+                                    @if ($row['today'])<span class="rk-table__today">(Hari ini)</span>@endif
+                                </td>
+                                <td @class(['is-muted' => $empty])>{{ $row['orders'] }} Pesanan</td>
+                                <td @class(['is-muted' => $empty])>{{ $row['qty'] }} Pcs</td>
+                                <td @class(['is-muted' => $empty, 'rk-table__strong' => ! $empty])>{{ $rp($row['omzet']) }}</td>
+                                <td class="is-muted">{{ $rp($row['hpp']) }}</td>
+                                <td @class(['is-muted' => $empty, 'rk-table__profit' => ! $empty])>+{{ $rp($row['laba']) }}</td>
+                                <td class="rk-table__end"><span class="rk-chip {{ $empty ? 'rk-chip--gray' : 'rk-chip--green' }}">Tercatat</span></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td>Total {{ $totalLabel }}</td>
+                            <td>{{ $totals['orders'] }} Transaksi</td>
+                            <td>{{ $totals['qty'] }} Pcs</td>
+                            <td class="rk-table__total">{{ $rp($totals['omzet']) }}</td>
+                            <td class="is-muted">{{ $rp($totals['hpp']) }}</td>
+                            <td class="rk-table__profit">+{{ $rp($totals['laba']) }}</td>
+                            <td class="rk-table__end"><span class="rk-chip rk-chip--blue">Balance Valid</span></td>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
         </section>
     </div>
-
-    <section class="card card--clip">
-        <div class="section-head">
-            <div>
-                <h2>Rincian Rekap Penjualan Harian</h2>
-                <p>Arus pemasukan, harga pokok penjualan (HPP), dan laba bersih riil</p>
-            </div>
-        </div>
-        <div class="table-wrap">
-            <table class="table table--soft">
-                <thead>
-                    <tr>
-                        <th>Tanggal</th>
-                        <th class="text-right">Jumlah Transaksi</th>
-                        <th class="text-right">Produk Terjual</th>
-                        <th class="text-right">Total Omzet</th>
-                        <th class="text-right">Modal (HPP)</th>
-                        <th class="text-right">Estimasi Laba Bersih</th>
-                        <th>Status Laporan</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($daily as $row)
-                        @php $hpp = (int) round($row['omzet'] * .575); @endphp
-                        <tr>
-                            <td><b>{{ $row['label'] }}</b>@if ($row['d'] === 18)<small class="cell-sub">Hari ini</small>@endif</td>
-                            <td class="text-right">{{ 12 + $row['d'] % 7 }} Pesanan</td>
-                            <td class="text-right">{{ 18 + $row['d'] % 9 }} Pcs</td>
-                            <td class="text-right price">{{ $rp($row['omzet']) }}</td>
-                            <td class="text-right text-muted">{{ $rp($hpp) }}</td>
-                            <td class="text-right laba-cell">+{{ $rp($row['laba']) }}</td>
-                            <td><span class="rchip rchip--green">Tercatat</span></td>
-                        </tr>
-                    @endforeach
-                </tbody>
-                <tfoot>
-                    <tr class="totals-row">
-                        <td><b>Total Akumulasi {{ $daily->count() }} Hari Terakhir</b></td>
-                        <td class="text-right"><b>{{ $totals['orders'] }} Transaksi</b></td>
-                        <td class="text-right"><b>{{ $totals['qty'] }} Pcs</b></td>
-                        <td class="text-right price"><b>{{ $rp($totals['omzet']) }}</b></td>
-                        <td class="text-right text-muted"><b>{{ $rp($totals['hpp']) }}</b></td>
-                        <td class="text-right laba-cell"><b>+{{ $rp($totals['laba']) }}</b></td>
-                        <td><span class="rchip rchip--gray">Balance Valid</span></td>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
-    </section>
 @endsection
 
 @push('scripts')

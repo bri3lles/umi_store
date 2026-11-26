@@ -1,123 +1,154 @@
+// Keranjang belanja: data disimpan di database per akun. Halaman ini hanya menampilkan
+// dan mengirim perubahan ke server (/keranjang/...), tidak memakai localStorage.
 document.addEventListener('DOMContentLoaded', function () {
-    const CART_KEY = 'umiCart';
-    const cartCards = Array.from(document.querySelectorAll('.cart-item-card'));
-    cartCards.forEach((card, index) => { if (!card.dataset.productId) card.dataset.productId = `static-${index}`; });
+    const cfg = window.umiCartConfig;
+    if (!cfg) return;
+
+    const list = document.getElementById('cartList');
+    const emptyState = document.getElementById('cartEmptyState');
     const selectAll = document.getElementById('selectAll');
     const selectAllCount = document.getElementById('selectAllCount');
     const summaryBadge = document.querySelector('.summary-card .summary-item-badge');
     const subtotalEl = document.querySelector('.summary-card .price-row span:last-child');
     const totalEl = document.querySelector('.summary-card .total-price');
-    const modal = document.getElementById('shippingModal');
-    let emptyState = document.getElementById('cartEmptyState');
-    if (!emptyState) {
-        emptyState = document.createElement('div');
-        emptyState.id = 'cartEmptyState';
-        emptyState.style.cssText = 'display:none;text-align:center;padding:64px 20px;color:#64748b';
-        emptyState.innerHTML = '<i class="fa-solid fa-bag-shopping" style="font-size:40px;color:#002D72;margin-bottom:14px"></i><h3 style="color:#002D72;margin-bottom:7px">Keranjang masih kosong</h3><p>Tambahkan produk dari katalog untuk mulai berbelanja.</p><a href="'+window.location.origin+'/katalog" style="display:inline-flex;margin-top:18px;padding:11px 18px;border-radius:10px;background:#002D72;color:#fff;text-decoration:none;font-weight:600">Lihat Katalog</a>';
-        document.querySelector('.cart-items-section')?.appendChild(emptyState);
-    }
 
-    const money = value => 'Rp ' + Number(value || 0).toLocaleString('id-ID');
+    let items = cfg.items || [];
 
-    function seedCart() {
-        try {
-            const saved = JSON.parse(localStorage.getItem(CART_KEY) || 'null');
-            if (Array.isArray(saved)) return saved;
-        } catch {}
-        return cartCards.filter(card => !card.classList.contains('out-of-stock')).map((card, index) => ({
-            id: card.dataset.productId || `static-${index}`,
-            name: card.querySelector('.cart-item-title')?.textContent.trim() || 'Produk Umi Store',
-            price: Number((card.querySelector('.cart-item-unit-price')?.textContent || '').replace(/[^0-9]/g, '')) || 0,
-            qty: Number(card.querySelector('.qty-number')?.textContent || 1),
-            size: card.querySelector('.meta-badge')?.textContent.replace(/Ukuran:\s*/i, '').trim() || '-',
-            color: card.querySelector('.meta-color')?.textContent.trim() || '-',
-            image: card.querySelector('img')?.src || '',
-            stock: 5,
-            selected: card.querySelector('.item-checkbox')?.checked !== false
-        }));
-    }
-
-    let cart = seedCart();
-    localStorage.setItem(CART_KEY, JSON.stringify(cart));
-
-    function save() { localStorage.setItem(CART_KEY, JSON.stringify(cart)); }
-
-    function render() {
-        cartCards.forEach(card => {
-            const id = card.dataset.productId;
-            if (!id) return;
-            const item = cart.find(x => x.id === id);
-            if (!item) card.remove();
-        });
-
-        let checkedCount = 0;
-        let subtotal = 0;
-        document.querySelectorAll('.cart-item-card:not(.out-of-stock)').forEach(card => {
-            const item = cart.find(x => x.id === card.dataset.productId);
-            const checkbox = card.querySelector('.item-checkbox');
-            const qty = card.querySelector('.qty-number');
-            const total = card.querySelector('.cart-item-total-price');
-            if (!item) return;
-            if (checkbox) checkbox.checked = item.selected !== false;
-            if (qty) qty.textContent = item.qty;
-            if (total) total.textContent = money(item.price * item.qty);
-            if (item.selected !== false) {
-                checkedCount += item.qty;
-                subtotal += item.price * item.qty;
-            }
-        });
-        if (selectAllCount) selectAllCount.textContent = checkedCount;
-        if (summaryBadge) summaryBadge.textContent = `${checkedCount} Item`;
-        if (subtotalEl) subtotalEl.textContent = money(subtotal);
-        if (totalEl) totalEl.textContent = money(subtotal);
-        if (selectAll) selectAll.checked = cart.length > 0 && cart.every(item => item.selected !== false);
-        if (emptyState) emptyState.style.display = cart.length ? 'none' : 'block';
-    }
+    const money = v => 'Rp ' + Number(v || 0).toLocaleString('id-ID');
+    const esc = v => String(v ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;' }[c]));
 
     function toast(message) {
         let el = document.getElementById('umiCartToast');
-        if (!el) { el = document.createElement('div'); el.id = 'umiCartToast'; el.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:9999;background:#002D72;color:#fff;padding:12px 16px;border-radius:10px;font:600 14px Inter,sans-serif'; document.body.appendChild(el); }
-        el.textContent = message; clearTimeout(window.__cartToast); window.__cartToast = setTimeout(() => el.remove(), 2200);
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'umiCartToast';
+            el.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:9999;background:#002D72;color:#fff;padding:12px 16px;border-radius:10px;font:600 14px Inter,sans-serif';
+            document.body.appendChild(el);
+        }
+        el.textContent = message;
+        clearTimeout(window.__cartToast);
+        window.__cartToast = setTimeout(() => el.remove(), 2200);
     }
 
-    function openShipping() {
-        const selected = cart.filter(item => item.selected !== false);
-        if (!selected.length) { toast('Pilih minimal satu produk.'); return; }
-        localStorage.setItem(CART_KEY, JSON.stringify(selected));
+    async function api(method, url, body) {
+        try {
+            const res = await fetch(url, {
+                method,
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrf },
+                body: body ? JSON.stringify(body) : undefined
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) { toast(data.message || 'Gagal menyimpan perubahan.'); return false; }
+            items = data.items;
+            render();
+            return true;
+        } catch (e) {
+            toast('Koneksi bermasalah. Coba lagi.');
+            return false;
+        }
+    }
+
+    function itemHtml(it) {
+        const dot = it.colorHex ? `<span class="dot-color" style="background:${esc(it.colorHex)};border:1px solid #cbd5e1;"></span> ` : '';
+        const meta = `<div class="cart-item-meta-row">
+              ${it.size ? `<span class="meta-badge">Ukuran: ${esc(it.size)}</span>` : ''}
+              ${it.color ? `<span class="meta-color">${dot}${esc(it.color)}</span>` : ''}
+            </div>`;
+
+        if (!it.available) {
+            return `<div class="cart-item-card out-of-stock" data-id="${it.id}">
+          <div class="cart-item-checkbox"><input type="checkbox" disabled></div>
+          <div class="img-container-out"><img src="${esc(it.image)}" alt="${esc(it.name)}"><span class="badge-out-stock">STOK HABIS</span></div>
+          <div class="cart-item-details">
+            <div class="cart-item-title" style="color: var(--text-muted);">${esc(it.name)}</div>
+            ${meta}
+            <div class="out-warning"><i class="fa-solid fa-circle-exclamation"></i> Produk ini sedang tidak tersedia</div>
+          </div>
+          <div class="cart-item-right-content">
+            <button type="button" class="btn-wishlist" data-act="wishlist"><i class="fa-regular fa-heart"></i> Pindahkan ke Wishlist</button>
+            <button type="button" class="btn-delete" data-act="delete" title="Hapus"><i class="fa-regular fa-trash-can"></i></button>
+          </div>
+        </div>`;
+        }
+
+        return `<div class="cart-item-card" data-id="${it.id}">
+          <div class="cart-item-checkbox"><input type="checkbox" class="item-checkbox" ${it.selected ? 'checked' : ''}></div>
+          <a href="${esc(it.url)}"><img src="${esc(it.image)}" alt="${esc(it.name)}"></a>
+          <div class="cart-item-details">
+            <div class="cart-item-title">${esc(it.name)}</div>
+            ${meta}
+            <div class="cart-item-unit-price">${money(it.price)} / pcs</div>
+          </div>
+          <div class="cart-item-right-content">
+            <div class="cart-item-total-price">${money(it.price * it.qty)}</div>
+            <div class="cart-item-actions-row">
+              <button type="button" class="btn-delete" data-act="delete" title="Hapus"><i class="fa-regular fa-trash-can"></i></button>
+              <div class="qty-control">
+                <button type="button" class="qty-btn" data-act="minus">−</button>
+                <span class="qty-number">${it.qty}</span>
+                <button type="button" class="qty-btn" data-act="plus">+</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function render() {
+        list.innerHTML = items.map(itemHtml).join('');
+
+        const buyable = items.filter(i => i.available);
+        const picked = buyable.filter(i => i.selected);
+        const count = picked.reduce((n, i) => n + i.qty, 0);
+        const subtotal = picked.reduce((n, i) => n + i.price * i.qty, 0);
+
+        if (selectAllCount) selectAllCount.textContent = count;
+        if (summaryBadge) summaryBadge.textContent = `${count} Item`;
+        if (subtotalEl) subtotalEl.textContent = money(subtotal);
+        if (totalEl) totalEl.textContent = money(subtotal);
+        if (selectAll) selectAll.checked = buyable.length > 0 && picked.length === buyable.length;
+        if (emptyState) emptyState.style.display = items.length ? 'none' : 'block';
+    }
+
+    const find = el => items.find(i => String(i.id) === el.closest('.cart-item-card')?.dataset.id);
+
+    list.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        const it = find(btn);
+        if (!it) return;
+        const url = `${cfg.urls.base}/${it.id}`;
+
+        if (btn.dataset.act === 'plus') {
+            if (it.qty >= it.stock) { toast('Stok tidak mencukupi.'); return; }
+            api('PATCH', url, { quantity: it.qty + 1 });
+        } else if (btn.dataset.act === 'minus') {
+            if (it.qty > 1) api('PATCH', url, { quantity: it.qty - 1 });
+        } else if (btn.dataset.act === 'delete') {
+            api('DELETE', url).then(ok => ok && toast('Produk dihapus dari keranjang.'));
+        } else if (btn.dataset.act === 'wishlist') {
+            api('POST', `${url}/wishlist`).then(ok => ok && toast('Dipindahkan ke wishlist.'));
+        }
+    });
+
+    list.addEventListener('change', function (e) {
+        if (!e.target.matches('.item-checkbox')) return;
+        const it = find(e.target);
+        if (it) api('PATCH', `${cfg.urls.base}/${it.id}`, { selected: e.target.checked });
+    });
+
+    selectAll?.addEventListener('change', () => api('PATCH', cfg.urls.selectAll, { selected: selectAll.checked }));
+
+    function deleteSelected() {
+        if (!items.some(i => i.selected && i.available)) { toast('Pilih minimal satu produk.'); return; }
+        api('DELETE', cfg.urls.destroySelected);
+    }
+    document.querySelector('.btn-delete-selected')?.addEventListener('click', deleteSelected);
+
+    // Checkout memakai item yang tercentang di database (dibaca server di halaman /diantar).
+    document.getElementById('btnOpenPopup')?.addEventListener('click', function () {
+        if (!items.some(i => i.selected && i.available)) { toast('Pilih minimal satu produk.'); return; }
         window.location.href = window.routeDiantar;
-    }
-
-    document.addEventListener('click', function (event) {
-        const card = event.target.closest('.cart-item-card:not(.out-of-stock)');
-        if (!card) return;
-        const item = cart.find(x => x.id === card.dataset.productId);
-        const index = cart.findIndex(x => x.id === card.dataset.productId);
-        if (!item) return;
-        if (event.target.closest('.qty-btn')) {
-            const plus = event.target.closest('.qty-btn') === card.querySelector('.qty-btn:last-child');
-            if (plus && item.qty >= item.stock) { toast('Stok tidak mencukupi.'); return; }
-            item.qty = Math.max(1, item.qty + (plus ? 1 : -1)); save(); render();
-        }
-        if (event.target.closest('.btn-delete')) {
-            cart.splice(index, 1); save(); render(); toast('Produk dihapus dari keranjang.');
-        }
     });
-
-    document.addEventListener('change', function (event) {
-        if (event.target.matches('.item-checkbox')) {
-            const item = cart.find(x => x.id === event.target.closest('.cart-item-card')?.dataset.productId);
-            if (item) item.selected = event.target.checked;
-            save(); render();
-        }
-    });
-
-    selectAll?.addEventListener('change', function () { cart.forEach(item => item.selected = selectAll.checked); save(); render(); });
-    document.querySelector('.btn-next')?.addEventListener('click', openShipping);
-    document.getElementById('btnOpenPopup')?.addEventListener('click', () => { if (modal) modal.style.display = 'flex'; });
-    document.getElementById('btnCloseModal')?.addEventListener('click', () => { if (modal) modal.style.display = 'none'; });
-    document.getElementById('btnSubmitShipping')?.addEventListener('click', openShipping);
-    document.getElementById('btnDeleteSelected')?.addEventListener('click', () => { cart = cart.filter(item => item.selected === false); save(); render(); });
-    document.querySelector('.btn-delete-selected')?.addEventListener('click', () => { cart = cart.filter(item => item.selected === false); save(); render(); });
 
     render();
 });

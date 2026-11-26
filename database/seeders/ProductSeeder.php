@@ -82,60 +82,46 @@ class ProductSeeder extends Seeder
     {
         return [
             [
-                'name' => 'Gamis Katun Rayon Zafira', 'sku' => 'GMS-ZF-01', 'category' => 'Gamis',
+                'name' => 'Gamis Katun Rayon Zafira', 'sku' => 'GMS-ZF-01', 'category' => 'Dress',
                 'material' => 'Katun Rayon Twill', 'label' => 'Koleksi Ramadhan 2025',
                 'description' => "✨ GAMIS KATUN RAYON ZAFIRA BY UMI STORE ✨\n\nAnggun, adem, dan nyaman dipakai. Cocok untuk acara pengajian, silaturahmi keluarga, maupun pesta formal.\n\nKeunggulan Produk:\n• Bahan lembut dan tidak mudah kusut\n• Busui friendly\n• Jahitan rapi dan kuat",
                 'colors' => ['Dusty Pink', 'Sage Green'], 'sizes' => ['M', 'L'],
-                'price' => 225000, 'promo_price' => 245000, 'weight' => 380, 'featured' => true,
+                'price' => 245000, 'promo_price' => 225000, 'weight' => 380, 'featured' => true,
             ],
             [
-                'name' => 'Blouse Crinkle Premium Dusty Pink', 'sku' => 'BLS-CK-04', 'category' => 'Blouse',
+                'name' => 'Blouse Crinkle Premium Dusty Pink', 'sku' => 'BLS-CK-04', 'category' => 'Kemeja',
                 'material' => 'Crinkle Airflow', 'label' => 'Best Seller',
                 'description' => "✨ BLOUSE CRINKLE PREMIUM BY UMI STORE ✨\n\nAtasan kekinian berbahan crinkle airflow yang ringan dan tidak menerawang. Cocok untuk kerja maupun santai.\n\nKeunggulan Produk:\n• Bahan adem dan jatuh\n• Model longgar nyaman dipakai seharian",
                 'colors' => ['Dusty Pink'], 'sizes' => ['M', 'L', 'XL'],
                 'price' => 145000, 'weight' => 220,
             ],
             [
-                'name' => 'Hijab Paris Voal Premium Olive', 'sku' => 'HJB-PV-12', 'category' => 'Hijab',
-                'material' => 'Voal Ultrafine', 'label' => null,
-                'description' => "✨ HIJAB PARIS VOAL PREMIUM BY UMI STORE ✨\n\nBahan voal premium yang ringan, adem, dan mudah dibentuk. Tersedia dalam berbagai pilihan warna kalem.\n\nKeunggulan Produk:\n• Tidak mudah kusut\n• Jahitan tepi rapi anti serabut",
-                'colors' => ['Olive', 'Sage Green'], 'sizes' => ['All Size'],
-                'price' => 45000, 'weight' => 80,
-            ],
-            [
-                'name' => 'Tunik Brokat Pesta Maroon', 'sku' => 'TNK-BR-08', 'category' => 'Outer & Tunik',
+                'name' => 'Tunik Brokat Pesta Maroon', 'sku' => 'TNK-BR-08', 'category' => 'Dress',
                 'material' => 'Ceruty Babydoll', 'label' => 'Edisi Pesta',
                 'description' => "✨ TUNIK BROKAT PESTA MAROON BY UMI STORE ✨\n\nTunik brokat mewah untuk acara formal dan pesta keluarga. Kombinasi ceruty babydoll dan detail brokat premium.\n\nKeunggulan Produk:\n• Detail brokat rapi\n• Dalaman ceruty tidak menerawang",
                 'colors' => ['Maroon'], 'sizes' => ['M', 'L'],
                 'price' => 285000, 'weight' => 420, 'readiness' => 'po',
             ],
             [
-                'name' => 'Celana Kulot Scuba Highwaist Black', 'sku' => 'KLT-SC-02', 'category' => 'Celana & Rok',
+                'name' => 'Celana Kulot Scuba Highwaist Black', 'sku' => 'KLT-SC-02', 'category' => 'Celana',
                 'material' => 'Scuba Highwaist', 'label' => null,
                 'description' => "✨ CELANA KULOT SCUBA HIGHWAIST BY UMI STORE ✨\n\nCelana kulot bahan scuba tebal, tidak transparan, dengan pinggang highwaist yang nyaman.\n\nKeunggulan Produk:\n• Bahan jatuh dan tidak mudah kusut\n• Pinggang karet full lingkar",
                 'colors' => ['Hitam Jetblack'], 'sizes' => ['All Size'],
                 'price' => 135000, 'weight' => 300,
             ],
             [
-                'name' => 'Kaftan Lebaran Silk Cream', 'sku' => 'KFT-SL-01', 'category' => 'Gamis',
+                'name' => 'Kaftan Lebaran Silk Cream', 'sku' => 'KFT-SL-01', 'category' => 'Dress',
                 'material' => 'Silk Premium', 'label' => 'Edisi Lebaran',
                 'description' => "✨ KAFTAN LEBARAN SILK CREAM BY UMI STORE ✨\n\nKaftan mewah bahan silk premium, cocok untuk momen lebaran dan open house keluarga.\n\nKeunggulan Produk:\n• Jatuh anggun dan berkilau lembut\n• Nyaman dipakai seharian",
                 'colors' => ['Cream'], 'sizes' => ['L', 'XL'],
                 'price' => 320000, 'weight' => 400, 'active' => false, // contoh produk nonaktif
             ],
             [
-                'name' => 'Rok Plisket Premium Mocca', 'sku' => 'RKP-PL-05', 'category' => 'Celana & Rok',
+                'name' => 'Rok Plisket Premium Mocca', 'sku' => 'RKP-PL-05', 'category' => 'Rok',
                 'material' => 'Voal Ultrafine', 'label' => null,
                 'description' => "✨ ROK PLISKET PREMIUM BY UMI STORE ✨\n\nRok plisket dengan motif lipit rapi, tampilan formal namun tetap nyaman untuk kegiatan harian.\n\nKeunggulan Produk:\n• Lipit tidak mudah kusut\n• Bahan ringan dan adem",
                 'colors' => ['Mocca Warm'], 'sizes' => ['All Size'],
                 'price' => 115000, 'weight' => 260,
-            ],
-            [
-                'name' => 'Khimar Jumbo Cokelat', 'sku' => 'KHM-JB-03', 'category' => 'Hijab',
-                'material' => 'Crinkle Airflow', 'label' => null,
-                'description' => "✨ KHIMAR JUMBO BY UMI STORE ✨\n\nKhimar syar'i model jumbo, menutup dada dengan sempurna, cocok dipakai harian maupun formal.\n\nKeunggulan Produk:\n• Ukuran jumbo menutup lebih sempurna\n• Bahan ringan tidak panas",
-                'colors' => ['Mocca Warm'], 'sizes' => ['All Size'],
-                'price' => 120000, 'weight' => 150, 'stock_override' => 0, // contoh produk stok habis
             ],
         ];
     }

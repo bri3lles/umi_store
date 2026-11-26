@@ -11,8 +11,12 @@ class Product extends Model
 {
     use HasFactory;
 
+    // Kategori resmi toko (urutan tampil di beranda/katalog). Nama file ikon beranda:
+    // public/images/icon-{nama huruf kecil}.png
+    public const CATEGORIES = ['Kaos', 'Kemeja', 'Celana', 'Rok', 'Dress', 'Sweater', 'Hoodie'];
+
     protected $fillable = [
-        'name', 'slug', 'category', 'material', 'sku', 'label', 'description', 'image',
+        'name', 'slug', 'category', 'material', 'sku', 'label', 'description', 'details', 'image',
         'colors', 'sizes', 'variants_enabled',
         'cost_price', 'price', 'promo_price',
         'stock', 'stock_alert', 'readiness',
@@ -23,6 +27,7 @@ class Product extends Model
     protected function casts(): array
     {
         return [
+            'details' => 'array',
             'colors' => 'array',
             'sizes' => 'array',
             'couriers' => 'array',
@@ -48,6 +53,11 @@ class Product extends Model
         return $this->hasMany(ProductVariant::class);
     }
 
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class);
+    }
+
     public function productPhotos(): HasMany
     {
         return $this->hasMany(ProductPhoto::class)->orderBy('sort_order');
@@ -69,13 +79,15 @@ class Product extends Model
         );
     }
 
-    // Dipakai di detail.blade: array assoc [label, color]
+    // Dipakai di admin/products/detail.blade: array assoc [id, label, color, src]
     protected function photos(): Attribute
     {
         return Attribute::make(
             get: fn () => $this->productPhotos->map(fn ($p) => [
+                'id' => $p->id,
                 'label' => $p->label,
                 'color' => $this->color,
+                'src' => static::photoUrl($p->path),
             ])->all(),
         );
     }
@@ -85,6 +97,56 @@ class Product extends Model
     {
         return Attribute::make(
             get: fn () => $this->colors[0]['hex'] ?? '#94A3B8',
+        );
+    }
+
+    // Path foto -> URL: URL penuh dipakai apa adanya, "images/..." = aset publik, selain itu storage publik.
+    public static function photoUrl(?string $path): string
+    {
+        if (! $path) {
+            return asset('polo.jpg');
+        }
+        if (filter_var($path, FILTER_VALIDATE_URL)) {
+            return $path;
+        }
+
+        return str_starts_with($path, 'images/') ? asset($path) : asset('storage/'.$path);
+    }
+
+    // URL foto utama untuk card/katalog (URL penuh, aset publik, atau storage publik)
+    protected function imageUrl(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => static::photoUrl($this->image),
+        );
+    }
+
+    // Sampul = foto pertama yang diunggah (urutan sort_order); null jika produk belum punya foto.
+    // Dipakai di tabel Manajemen Produk (admin). Eager load `productPhotos` agar tidak N+1.
+    protected function coverUrl(): Attribute
+    {
+        return Attribute::make(
+            get: function () {
+                $path = $this->productPhotos->first()?->path ?? $this->image;
+
+                return $path ? static::photoUrl($path) : null;
+            },
+        );
+    }
+
+    // Promo hanya berlaku kalau lebih murah dari harga normal
+    protected function onPromo(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => $this->promo_price && $this->promo_price < $this->price,
+        );
+    }
+
+    // Harga yang dibayar pembeli (promo bila berlaku)
+    protected function finalPrice(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => $this->on_promo ? $this->promo_price : $this->price,
         );
     }
 

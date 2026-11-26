@@ -41,81 +41,13 @@
   <button type="button" class="btn-delete-selected"><i class="fa-regular fa-trash-can"></i> Hapus Terpilih</button>
 </div>
 
-        <!-- Item 1 -->
-        <div class="cart-item-card">
-          <div class="cart-item-checkbox">
-            <input type="checkbox" checked class="item-checkbox">
-          </div>
-          <img src="https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=150&q=80" alt="Produk 1">
-          <div class="cart-item-details">
-            <div class="cart-item-title">Kemeja Katun Oxford Slim Fit - Putih</div>
-            <div class="cart-item-meta-row">
-              <span class="meta-badge">Ukuran: M</span>
-              <span class="meta-color"><span class="dot-color" style="background:#fff; border:1px solid #cbd5e1;"></span> Putih</span>
-            </div>
-            <div class="cart-item-unit-price">Rp 249.000 / pcs</div>
-          </div>
-          <div class="cart-item-right-content">
-            <div class="cart-item-total-price">Rp 249.000</div>
-            <div class="cart-item-actions-row">
-              <button type="button" class="btn-delete" title="Hapus"><i class="fa-regular fa-trash-can"></i></button>
-              <div class="qty-control">
-                <button type="button" class="qty-btn">−</button>
-                <span class="qty-number">1</span>
-                <button type="button" class="qty-btn">+</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Item 2 -->
-        <div class="cart-item-card">
-          <div class="cart-item-checkbox">
-            <input type="checkbox" checked class="item-checkbox">
-          </div>
-          <img src="https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=150&q=80" alt="Produk 2">
-          <div class="cart-item-details">
-            <div class="cart-item-title">Kaos Polos Katun Pima Premium - Navy</div>
-            <div class="cart-item-meta-row">
-              <span class="meta-badge">Ukuran: L</span>
-              <span class="meta-color"><span class="dot-color" style="background:#1e3a8a;"></span> Navy</span>
-            </div>
-            <div class="cart-item-unit-price">Rp 149.000 / pcs</div>
-          </div>
-          <div class="cart-item-right-content">
-            <div class="cart-item-total-price">Rp 298.000</div>
-            <div class="cart-item-actions-row">
-              <button type="button" class="btn-delete" title="Hapus"><i class="fa-regular fa-trash-can"></i></button>
-              <div class="qty-control">
-                <button type="button" class="qty-btn">−</button>
-                <span class="qty-number">2</span>
-                <button type="button" class="qty-btn">+</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Item 3 (Stok Habis) -->
-        <div class="cart-item-card out-of-stock">
-          <div class="cart-item-checkbox">
-            <input type="checkbox" disabled>
-          </div>
-          <div class="img-container-out">
-            <img src="https://images.unsplash.com/photo-1479064555552-3ef4979f8908?auto=format&fit=crop&w=150&q=80" alt="Produk 3">
-            <span class="badge-out-stock">STOK HABIS</span>
-          </div>
-          <div class="cart-item-details">
-            <div class="cart-item-title" style="color: var(--text-muted);">Celana Chino Tapered Fit - Khaki</div>
-            <div class="cart-item-meta-row">
-              <span class="meta-badge">Ukuran: 32</span>
-              <span class="meta-color">Khaki</span>
-            </div>
-            <div class="out-warning"><i class="fa-solid fa-circle-exclamation"></i> Produk ini sedang tidak tersedia</div>
-          </div>
-          <div class="cart-item-right-content">
-            <button type="button" class="btn-wishlist"><i class="fa-regular fa-heart"></i> Pindahkan ke Wishlist</button>
-            <button type="button" class="btn-delete" title="Hapus"><i class="fa-regular fa-trash-can"></i></button>
-          </div>
+        <!-- Daftar item: dirender JS dari data keranjang akun (database) -->
+        <div id="cartList"></div>
+        <div id="cartEmptyState" style="display:none;text-align:center;padding:64px 20px;color:#64748b">
+          <i class="fa-solid fa-bag-shopping" style="font-size:40px;color:#002D72;margin-bottom:14px"></i>
+          <h3 style="color:#002D72;margin-bottom:7px">Keranjang masih kosong</h3>
+          <p>Tambahkan produk dari katalog untuk mulai berbelanja.</p>
+          <a href="{{ route('katalog') }}" style="display:inline-flex;margin-top:18px;padding:11px 18px;border-radius:10px;background:#002D72;color:#fff;text-decoration:none;font-weight:600">Lihat Katalog</a>
         </div>
 
       </div>
@@ -125,12 +57,12 @@
         <div class="card summary-card">
           <div class="summary-header-row">
             <h2>Ringkasan Pesanan</h2>
-            <span class="summary-item-badge">2 Item</span>
+            <span class="summary-item-badge">0 Item</span>
           </div>
 
           <div class="price-row">
             <span>Subtotal Produk</span>
-            <span style="font-weight: 600; color: var(--text-main);">Rp 547.000</span>
+            <span style="font-weight: 600; color: var(--text-main);">Rp 0</span>
           </div>
           <div class="price-row">
             <span>Estimasi Pajak & Biaya <i class="fa-regular fa-circle-question"></i></span>
@@ -140,7 +72,7 @@
           <div class="total-row">
             <div>
               <div class="total-label">TOTAL TAGIHAN</div>
-              <div class="total-price">Rp 497.000</div>
+              <div class="total-price">Rp 0</div>
               <div class="total-tax-note">Termasuk semua pajak</div>
             </div>
           </div>
@@ -195,6 +127,15 @@
     // Menyediakan route Laravel secara aman ke JS
     window.routeDiantar = "{{ route('diantar') }}";
     window.routePembayaran = "{{ route('diantar') }}";
+    window.umiCartConfig = {
+      items: @json($items),
+      csrf: @json(csrf_token()),
+      urls: {
+        base: @json(url('/keranjang')),
+        selectAll: @json(route('cart.select-all')),
+        destroySelected: @json(route('cart.destroy-selected'))
+      }
+    };
   </script>
   <script src="{{ asset('js/keranjang.js') }}"></script>
 </body>

@@ -449,6 +449,18 @@
 .photo-attach { display: flex; gap: 8px; margin-bottom: 12px; }
 .photo-attach img { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; }
 
+/* Balasan admin/penjual pada ulasan */
+.admin-reply {
+    margin: 0 0 12px;
+    padding: 12px 14px;
+    background: #f1f5f9;
+    border-left: 3px solid var(--brand-dark, #002D72);
+    border-radius: 0 10px 10px 0;
+}
+.admin-reply__head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 12px; color: var(--brand-dark, #002D72); }
+.admin-reply__head small { margin-left: auto; color: #94a3b8; font-size: 11px; }
+.admin-reply p { margin: 0; font-size: 13px; line-height: 1.5; color: #334155; }
+
 .meta-info { font-size: 11px; color: #94a3b8; }
 
 /* Pembungkus Aksi Ulasan (Mentok di Kanan/Kiri, samakan dengan .read-more-action) */

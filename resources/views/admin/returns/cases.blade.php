@@ -2,134 +2,222 @@
 
 @section('title', 'Manajemen Retur')
 
+@push('styles')
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Red+Hat+Text:wght@500;600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset('css/admin/returns-page.css') }}">
+    <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
+@endpush
+
 @section('content')
     @php
-        $url = fn (array $over) => route('admin.returns.index', array_filter(array_merge(request()->query(), $over), fn ($v) => $v !== null && $v !== ''));
+        $summary = [
+            ['review', 'Menunggu Review', 'material-symbols:rate-review-outline', 'red'],
+            ['awaiting', 'Menunggu Barang', 'material-symbols:local-shipping-outline', 'amber'],
+            ['ready', 'Siap Refund / Ganti', 'material-symbols:fact-check-outline', 'blue'],
+            ['done', 'Selesai', 'material-symbols:task-alt', 'green'],
+        ];
+        $short = ['review' => 'Review', 'awaiting' => 'Menunggu Barang', 'ready' => 'Siap Refund', 'done' => 'Selesai', 'rejected' => 'Ditolak'];
     @endphp
 
-    <div class="page-head">
-        <div>
-            <h1 class="page-title">Manajemen Retur &amp; Komplain</h1>
-            <p class="page-subtitle">Tinjau pengajuan pengembalian barang, bukti foto/video dari pembeli, klaim garansi produk rusak atau salah ukuran.</p>
+    <div class="rt" data-returns-config="{{ json_encode($config) }}">
+        <header>
+            <h1>Manajemen Retur &amp; Komplain</h1>
+            <p class="rt-muted">Tinjau pengajuan pengembalian barang, bukti unboxing, verifikasi QC, hingga proses refund atau ganti barang.</p>
+        </header>
+
+        @if ($errors->any())
+            <div class="alert alert--danger" role="alert">{{ $errors->first() }}</div>
+        @endif
+
+        <section class="rt-summary" aria-label="Ringkasan pengajuan retur">
+            @foreach ($summary as [$key, $label, $icon, $tone])
+                <div class="rt-stat">
+                    <span class="rt-stat__icon rt-tone--{{ $tone }}"><iconify-icon icon="{{ $icon }}"></iconify-icon></span>
+                    <div>
+                        <span class="rt-label">{{ $label }}</span>
+                        <strong class="rt-stat__num">{{ $counts[$key] }}</strong>
+                    </div>
+                </div>
+            @endforeach
+        </section>
+
+        <div class="rt-layout">
+            {{-- Daftar pengajuan --}}
+            <section class="rt-card" aria-label="Daftar pengajuan retur">
+                <div class="rt-filter" role="search">
+                    <label class="rt-search">
+                        <iconify-icon icon="material-symbols:search"></iconify-icon>
+                        <input type="search" data-rt-search value="{{ request('q') }}" placeholder="Cari No. retur, order, atau pembeli..." aria-label="Cari retur">
+                    </label>
+                    <div class="rt-selects">
+                        <select data-rt-status aria-label="Filter status retur">
+                            <option value="all">Semua Status ({{ count($cases) }})</option>
+                            @foreach ($tabs as $key => $label)
+                                <option value="{{ $key }}" @selected($tab === $key)>{{ $label }} ({{ $counts[$key] }})</option>
+                            @endforeach
+                        </select>
+                        <select data-rt-reason aria-label="Filter alasan retur">
+                            <option value="all">Semua Alasan</option>
+                            @foreach ($reasons as $key => $label)
+                                <option value="{{ $key }}" @selected(request('reason') === $key)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+
+                <div class="rt-queue">
+                    @foreach ($cases as $r)
+                        <button type="button" class="rt-item" data-rt-item="{{ $r['id'] }}" data-status="{{ $r['status'] }}" data-reason="{{ $r['reason_key'] }}"
+                                data-search="{{ strtolower($r['no'] . ' ' . $r['order'] . ' ' . $r['customer'] . ' ' . $r['product']) }}">
+                            <span class="rt-thumb">
+                                @if ($r['image'])<img src="{{ $r['image'] }}" alt="">@else<iconify-icon icon="material-symbols:apparel"></iconify-icon>@endif
+                            </span>
+                            <span class="rt-item__body">
+                                <span class="rt-row">
+                                    <span class="rt-mono">{{ $r['no'] }}</span>
+                                    <span class="rt-badge rt-tone--{{ $r['tone'] }}">{{ $short[$r['status']] }}</span>
+                                </span>
+                                <strong class="rt-item__title">{{ $r['product'] }}</strong>
+                                <span class="rt-row rt-muted">
+                                    <span class="rt-cut">{{ $r['customer'] }} • {{ $r['price_label'] }}</span>
+                                    <span class="rt-nowrap">{{ $r['ago'] }}</span>
+                                </span>
+                            </span>
+                        </button>
+                    @endforeach
+                </div>
+
+                <footer class="rt-queue__foot">
+                    <span class="rt-muted" data-rt-count></span>
+                    <button type="button" class="rt-link" data-rt-reset>Reset Filter</button>
+                </footer>
+            </section>
+
+            {{-- Detail pengajuan --}}
+            <div class="rt-detail-col">
+                <div class="rt-card rt-empty" data-rt-empty hidden>Tidak ada pengajuan yang cocok.</div>
+
+                @foreach ($cases as $r)
+                    <article class="rt-card rt-detail" data-rt-detail="{{ $r['id'] }}" data-return="{{ json_encode($r) }}" hidden>
+                        <header class="rt-detail__head">
+                            <div>
+                                <div class="rt-chips">
+                                    <h2 class="rt-detail__no">{{ $r['no'] }}</h2>
+                                    <span class="rt-badge rt-tone--{{ $r['tone'] }}">{{ $r['status_label'] }}</span>
+                                </div>
+                                <div class="rt-chips rt-muted">
+                                    <span class="rt-mono">Order: {{ $r['order'] }}</span>
+                                    <span aria-hidden="true">•</span>
+                                    <span>{{ $r['arrived'] && $r['status'] === 'ready' ? $r['arrived'] : $r['submitted'] }}</span>
+                                </div>
+                            </div>
+                            <div class="rt-chips">
+                                <button type="button" class="rt-btn rt-btn--outline" data-return-action="detail">
+                                    <iconify-icon icon="material-symbols:history"></iconify-icon> Riwayat
+                                </button>
+                                @if (Route::has('admin.orders.index'))
+                                    <a class="rt-btn rt-btn--outline" href="{{ route('admin.orders.index', ['q' => $r['order']]) }}">
+                                        <iconify-icon icon="material-symbols:receipt-long-outline"></iconify-icon> Lihat Order
+                                    </a>
+                                @endif
+                            </div>
+                        </header>
+
+                        <div class="rt-info">
+                            <div class="rt-box">
+                                <span class="rt-avatar">{{ collect(explode(' ', $r['customer']))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('') }}</span>
+                                <div>
+                                    <span class="rt-label">Pembeli</span>
+                                    <strong class="rt-strong">{{ $r['customer'] }}</strong>
+                                    <span class="rt-mono rt-muted">{{ $r['phone'] }}</span>
+                                    <span class="rt-muted">{{ $r['area'] }}</span>
+                                </div>
+                            </div>
+                            <div class="rt-box">
+                                <span class="rt-thumb">
+                                    @if ($r['image'])<img src="{{ $r['image'] }}" alt="{{ $r['product'] }}">@else<iconify-icon icon="material-symbols:apparel"></iconify-icon>@endif
+                                </span>
+                                <div>
+                                    <span class="rt-label">Produk &amp; Alasan</span>
+                                    <strong class="rt-strong">{{ $r['product'] }}</strong>
+                                    <span class="rt-muted">{{ $r['variant_line'] }}</span>
+                                    <span class="rt-reason">Alasan: {{ $r['reason'] }}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if ($r['status'] === 'review')
+                            <div>
+                                <h3 class="rt-section">Bukti Media Unboxing &amp; Catatan Pembeli</h3>
+                                <div class="rt-evidence">
+                                    <div class="rt-medias">
+                                        @forelse ($r['media'] as $i => $m)
+                                            <button type="button" class="rt-media" data-media="{{ $i }}" aria-label="Lihat {{ $m['label'] }}">
+                                                <img src="{{ $m['url'] }}" alt="{{ $m['label'] }}">
+                                                <span>{{ $m['label'] }}</span>
+                                            </button>
+                                        @empty
+                                            <span class="rt-muted">Tidak ada bukti foto.</span>
+                                        @endforelse
+                                    </div>
+                                    <div class="rt-note">
+                                        <span class="rt-section">Catatan Pembeli</span>
+                                        <p>{{ $r['note'] ? '"' . $r['note'] . '"' : 'Pembeli tidak menulis catatan.' }}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        @elseif ($r['status'] === 'awaiting')
+                            <div>
+                                <h3 class="rt-section">Logistik Pengembalian</h3>
+                                <dl class="rt-logistic">
+                                    <div><dt>Ekspedisi</dt><dd>{{ $r['courier'] ?: 'Belum diisi pembeli' }}</dd></div>
+                                    <div><dt>No. Resi Balik</dt><dd class="rt-mono">{{ $r['resi_back'] ?: '-' }}</dd></div>
+                                    <div><dt>Ongkir Balik</dt><dd><span class="rt-badge rt-tone--amber">{{ $r['cost_label'] ?: '-' }}</span></dd></div>
+                                </dl>
+                            </div>
+                            <div class="rt-callout rt-tone--blue">
+                                <iconify-icon icon="material-symbols:inventory-2-outline"></iconify-icon>
+                                <span>Menunggu paket tiba di toko. Setelah tiba, cek kondisi fisik barang (QC) lalu tandai barang sudah diterima.</span>
+                            </div>
+                        @elseif ($r['status'] === 'ready')
+                            <div>
+                                <h3 class="rt-section">Hasil Pemeriksaan Fisik (QC)</h3>
+                                <div class="rt-callout rt-tone--blue">
+                                    <iconify-icon icon="material-symbols:verified-outline"></iconify-icon>
+                                    <span>{{ $r['qc'] ?: 'Barang sudah diterima di toko.' }}</span>
+                                </div>
+                            </div>
+                        @else
+                            <div>
+                                <h3 class="rt-section">{{ $r['status'] === 'done' ? 'Hasil Penyelesaian' : 'Alasan Penolakan' }}</h3>
+                                <div class="rt-callout rt-tone--{{ $r['status'] === 'done' ? 'green' : 'gray' }}">
+                                    <iconify-icon icon="material-symbols:{{ $r['status'] === 'done' ? 'check-circle-outline' : 'cancel-outline' }}"></iconify-icon>
+                                    <span>{{ $r['decision'] }}</span>
+                                </div>
+                            </div>
+                        @endif
+
+                        @if (in_array($r['status'], ['review', 'awaiting', 'ready'], true))
+                            <footer class="rt-actions">
+                                @if ($r['status'] === 'review')
+                                    <button type="button" class="rt-btn rt-btn--danger" data-return-action="reject">Tolak Pengajuan</button>
+                                    <button type="button" class="rt-btn rt-btn--outline" data-return-action="offer">Tawarkan Diskon / Voucher</button>
+                                    <button type="button" class="rt-btn rt-btn--primary" data-return-action="approve">Setujui &amp; Kirim Alamat Balik</button>
+                                @elseif ($r['status'] === 'awaiting')
+                                    <button type="button" class="rt-btn rt-btn--primary" data-return-action="arrive">Tandai Barang Tiba</button>
+                                @elseif ($r['resolution'] === 'exchange')
+                                    <button type="button" class="rt-btn rt-btn--outline" data-return-action="print">Cetak Label Pengganti</button>
+                                    <button type="button" class="rt-btn rt-btn--primary" data-return-action="complete">Kirim Produk Pengganti{{ $r['exchange_to'] ? ' (' . $r['exchange_to'] . ')' : '' }}</button>
+                                @else
+                                    <button type="button" class="rt-btn rt-btn--primary" data-return-action="complete">Proses Refund {{ $r['price_label'] }}</button>
+                                @endif
+                            </footer>
+                        @endif
+                    </article>
+                @endforeach
+            </div>
         </div>
     </div>
-
-    @if ($errors->any())
-        <div class="alert alert--danger" role="alert">{{ $errors->first() }}</div>
-    @endif
-
-    <div class="card returns-top" data-returns-config="{{ json_encode($config) }}">
-        <nav class="tabs tabs--pill" aria-label="Status retur">
-            @foreach ($tabs as $key => $label)
-                <a href="{{ $url(['tab' => $key]) }}" class="{{ $tab === $key ? 'is-active' : '' }}" @if ($tab === $key) aria-current="page" @endif>
-                    {{ $label }} <span class="count">{{ $counts[$key] }}</span>
-                </a>
-            @endforeach
-        </nav>
-        <form method="GET" action="{{ route('admin.returns.index') }}" class="returns-filter toolbar--fill-inline">
-            <input type="hidden" name="tab" value="{{ $tab }}">
-            <label class="search-field">
-                <x-admin.icon name="search" :size="18" />
-                <input type="search" name="q" class="input" value="{{ request('q') }}" placeholder="No. retur / pesanan..." aria-label="Cari retur">
-            </label>
-            <select name="reason" class="select" aria-label="Filter alasan" data-autosubmit>
-                <option value="">Semua Alasan</option>
-                @foreach ($reasons as $key => $label)
-                    <option value="{{ $key }}" @selected(request('reason') === $key)>{{ $label }}</option>
-                @endforeach
-            </select>
-        </form>
-    </div>
-
-    @forelse ($cases as $r)
-        <article class="case" data-return="{{ json_encode($r) }}">
-            <header class="case__head">
-                <span class="dot dot--{{ $r['tone'] }}"></span>
-                <b class="case__no">{{ $r['no'] }}</b>
-                <span class="rchip rchip--{{ $r['tone'] }}">{{ $r['status_label'] }}</span>
-                <span class="case__link">• Tautan Order: <a href="{{ Route::has('admin.orders.index') ? route('admin.orders.index', ['q' => $r['order']]) : '#' }}">{{ $r['order'] }}</a></span>
-                <span class="case__time">{{ $r['submitted'] }}</span>
-            </header>
-            @if ($r['arrived'] || $r['shipped'])
-                <p class="case__sub">{{ $r['arrived'] ?? $r['shipped'] }}</p>
-            @endif
-
-            <div class="case__body">
-                <div>
-                    <div class="who">
-                        <x-admin.avatar :name="$r['customer']" :size="40" />
-                        <div><b>{{ $r['customer'] }}</b><small class="cell-sub">{{ $r['phone'] }} • {{ $r['area'] }}</small></div>
-                    </div>
-                    <div class="case__prod">
-                        <x-admin.product-thumb :color="$r['color']" :size="48" />
-                        <div>
-                            <b>{{ $r['product'] }}</b>
-                            <small class="cell-sub">{{ $r['variant_line'] }}</small>
-                            <small class="reason">Alasan: {{ $r['reason'] }}</small>
-                        </div>
-                    </div>
-                </div>
-
-                <div>
-                    @if ($r['status'] === 'review')
-                        <h3 class="side-title">Bukti Media Unboxing ({{ count($r['media']) }} File)</h3>
-                        <div class="media-row">
-                            @foreach ($r['media'] as $i => $m)
-                                <button type="button" class="media" style="--tone: {{ $m['color'] }}" data-media="{{ $i }}" aria-label="Lihat {{ $m['label'] }}">
-                                    <x-admin.icon :name="$m['type'] === 'video' ? 'play' : 'image'" :size="28" />
-                                    <span class="media__cap">{{ $m['label'] }}</span>
-                                </button>
-                            @endforeach
-                        </div>
-                    @elseif (in_array($r['status'], ['awaiting', 'ready'], true))
-                        <h3 class="side-title">Logistik Pengembalian</h3>
-                        <dl class="logi">
-                            <div><dt>Ekspedisi:</dt><dd>{{ $r['courier'] }}</dd></div>
-                            <div><dt>No. Resi Balik:</dt><dd class="resi-blue">{{ $r['resi_back'] }}</dd></div>
-                            <div><dt>{{ $r['resolution'] === 'exchange' ? 'Biaya Tukar:' : 'Ongkir Balik:' }}</dt><dd><span class="rchip rchip--{{ $r['cost'] === 'buyer' ? 'green' : 'amber' }}">{{ $r['cost_label'] }}</span></dd></div>
-                        </dl>
-                    @else
-                        <h3 class="side-title">{{ $r['status'] === 'done' ? 'Hasil Penyelesaian' : 'Alasan Penolakan' }}</h3>
-                        <div class="logi logi--text">{{ $r['decision'] }}</div>
-                    @endif
-                </div>
-            </div>
-
-            @if ($r['status'] === 'review' && $r['note'])
-                <div class="buyer-note"><b>Catatan Pembeli:</b><p>“{{ $r['note'] }}”</p></div>
-            @elseif ($r['status'] === 'ready')
-                <div class="info-box"><x-admin.icon name="package" :size="20" /><span><b>Status Fisik:</b> {{ $r['qc'] }}</span></div>
-            @elseif ($r['status'] === 'awaiting')
-                <div class="info-box"><x-admin.icon name="package" :size="20" /><span>Menunggu paket tiba di toko. Setelah tiba, cek kondisi fisik barang (QC) lalu tandai barang sudah diterima.</span></div>
-            @endif
-
-            <footer class="case__actions">
-                @switch($r['status'])
-                    @case('review')
-                        <button type="button" class="btn btn--danger-soft" data-return-action="reject"><x-admin.icon name="x" :size="16" /> Tolak Pengajuan</button>
-                        <button type="button" class="btn btn--soft" data-return-action="offer"><x-admin.icon name="gift" :size="17" /> Tawarkan Diskon / Voucher</button>
-                        <button type="button" class="btn btn--primary" data-return-action="approve"><x-admin.icon name="check-circle" :size="17" /> Setujui Retur &amp; Kirim Alamat Balik</button>
-                        @break
-                    @case('awaiting')
-                        <button type="button" class="btn btn--soft" data-return-action="detail">Lihat Detail</button>
-                        <button type="button" class="btn btn--primary" data-return-action="arrive"><x-admin.icon name="package" :size="17" /> Tandai Barang Tiba</button>
-                        @break
-                    @case('ready')
-                        @if ($r['resolution'] === 'exchange')
-                            <button type="button" class="btn btn--soft" data-return-action="print"><x-admin.icon name="printer" :size="17" /> Cetak Label Pengganti</button>
-                            <button type="button" class="btn btn--primary" data-return-action="complete"><x-admin.icon name="send" :size="17" /> Kirim Produk Pengganti{{ $r['exchange_to'] ? ' (' . $r['exchange_to'] . ')' : '' }}</button>
-                        @else
-                            <button type="button" class="btn btn--primary" data-return-action="complete"><x-admin.icon name="check-circle" :size="17" /> Proses Refund {{ $r['price_label'] }}</button>
-                        @endif
-                        @break
-                    @default
-                        <button type="button" class="btn btn--soft" data-return-action="detail">Lihat Detail</button>
-                @endswitch
-            </footer>
-        </article>
-    @empty
-        <div class="card"><div class="empty">Tidak ada pengajuan pada tab ini.</div></div>
-    @endforelse
 
     {{-- Modal aksi (isi form diatur oleh JS sesuai aksi) --}}
     <div class="modal" data-modal="act" role="dialog" aria-modal="true" aria-labelledby="act-title">
@@ -170,4 +258,5 @@
 
 @push('scripts')
     <script src="{{ asset('js/admin/returns.js') }}" defer></script>
+    <script src="{{ asset('js/admin/returns-page.js') }}" defer></script>
 @endpush

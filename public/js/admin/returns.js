@@ -46,7 +46,7 @@
             return {
                 title: ex ? 'Kirim produk pengganti' : 'Proses refund', btn: 'Tandai Selesai',
                 text: ex ? `Produk pengganti${o.exchange_to ? ' (' + esc(o.exchange_to) + ')' : ''} dikirim ke <b>${esc(o.customer)}</b>.`
-                         : `Refund <b>${esc(o.price_label)}</b> ke <b>${esc(o.customer)}</b>.`,
+                         : `Refund <b>${esc(o.price_label)}</b> ke <b>${esc(o.customer)}</b>.${o.bank ? '<br>Rekening tujuan: <b>' + esc(o.bank) + '</b>' : ''}`,
                 fields: input('reference', ex ? 'Nomor resi pengganti <small class="text-muted">(opsional)</small>' : 'Referensi transfer refund <small class="text-muted">(opsional)</small>', 'maxlength="60"'),
             };
         },
@@ -79,6 +79,10 @@
     function openMedia(m) {
         const view = $('[data-media-view]', mediaModal);
         view.style.setProperty('--tone', m.color);
+        if (m.url) {
+            view.innerHTML = `<img src="${esc(m.url)}" alt="${esc(m.label)}" style="max-width:100%;max-height:70vh;object-fit:contain;border-radius:12px"><span class="media__cap">${esc(m.label)}</span>`;
+            return mediaModal.classList.add('is-open');
+        }
         view.innerHTML = `<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${m.type === 'video'
             ? '<polygon points="6 3 20 12 6 21 6 3"/>'
             : '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>'}</svg><span class="media__cap">${esc(m.label)}</span>`;
@@ -97,6 +101,8 @@
             ['Alasan', esc(o.reason)],
             ['Penyelesaian diminta', esc(o.resolution_label)],
         ];
+        if (o.return_method) rows.push(['Pengiriman balik', esc(o.return_method)]);
+        if (o.bank) rows.push(['Rekening refund', esc(o.bank)]);
         if (o.courier) rows.push(['Pengembalian', `${esc(o.courier)} • Resi ${esc(o.resi_back)}<br>${esc(o.cost_label)}`]);
         if (o.decision) rows.push(['Keputusan', esc(o.decision)]);
         const rejected = o.status === 'rejected';

@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\ProductPhoto;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -14,7 +17,7 @@ use Illuminate\View\View;
 class ProductController extends Controller
 {
     // Opsi tampilan (filter, dropdown, palet warna) — bukan data yang disimpan di DB.
-    private const CATEGORIES = ['Gamis', 'Blouse', 'Hijab', 'Outer & Tunik', 'Celana & Rok'];
+    private const CATEGORIES = Product::CATEGORIES;
     private const STATUSES = ['active' => 'Aktif', 'off' => 'Nonaktif', 'out' => 'Stok Habis'];
     private const SORTS = [
         'newest' => 'Terbaru', 'name' => 'Nama A–Z', 'price_asc' => 'Harga Terendah',
@@ -33,6 +36,7 @@ class ProductController extends Controller
     public function index(Request $request): View
     {
         $products = Product::query()
+            ->with('productPhotos')
             ->when($request->filled('q'), function ($query) use ($request) {
                 $term = $request->q;
                 $query->where(function ($q) use ($term) {
@@ -89,11 +93,12 @@ class ProductController extends Controller
 
         $data = $this->mapToColumns($validated, $request);
         $data['slug'] = $this->uniqueSlug($validated['name']);
+        $data['active'] = true; // produk baru langsung tayang; ubah status lewat saklar di tabel Manajemen Produk
 
         $product = Product::create($data);
 
         $this->syncVariants($product, $validated['variants'] ?? []);
-        $this->storePhotos($product, $request);
+        $this->syncPhotos($product, $request, []);
         $this->recalculateStock($product);
 
         return $this->done('Produk baru berhasil diterbitkan.');
@@ -103,7 +108,10 @@ class ProductController extends Controller
     {
         $validated = $request->validate($this->rules($product->id));
 
-        $data = $this->mapToColumns($validated, $request);
+        // Nama warna sebelum diubah: dipakai untuk membedakan foto warna dari foto galeri.
+        $oldColorNames = collect($product->colors ?? [])->pluck('name')->all();
+
+        $data = $this->mapToColumns($validated, $request, $product->details);
         if ($validated['name'] !== $product->name) {
             $data['slug'] = $this->uniqueSlug($validated['name'], $product->id);
         }
@@ -111,14 +119,30 @@ class ProductController extends Controller
         $product->update($data);
 
         $this->syncVariants($product, $validated['variants'] ?? []);
-        $this->storePhotos($product, $request);
+        $this->syncPhotos($product, $request, $oldColorNames);
         $this->recalculateStock($product);
 
         return $this->done('Perubahan produk berhasil disimpan.');
     }
 
+    // Saklar Aktif/Nonaktif di tabel Manajemen Produk. Nonaktif = disembunyikan dari katalog toko.
+    public function toggleStatus(Product $product): RedirectResponse
+    {
+        $product->update(['active' => ! $product->active]);
+
+        return redirect()->back()->with('success', $product->active
+            ? "Produk \"{$product->name}\" diaktifkan dan tampil di katalog."
+            : "Produk \"{$product->name}\" dinonaktifkan dan disembunyikan dari katalog.");
+    }
+
     public function destroy(Product $product): RedirectResponse
     {
+        // order_items.product_id memakai restrictOnDelete, jadi produk yang pernah dipesan tidak bisa dihapus.
+        if (OrderItem::where('product_id', $product->id)->exists()) {
+            return redirect()->route('admin.products.index')
+                ->with('error', 'Produk ini sudah pernah dipesan sehingga tidak bisa dihapus. Nonaktifkan saja produknya agar tidak tampil di katalog.');
+        }
+
         foreach ($product->productPhotos as $photo) {
             Storage::disk('public')->delete($photo->path);
         }
@@ -168,7 +192,29 @@ class ProductController extends Controller
             'couriers' => ['nullable', 'array'],
             'couriers.*' => [Rule::in(array_keys(self::COURIERS))],
 
-            'variants_enabled' => ['nullable', 'boolean'],
+            // Detail & deskripsi produk (tampil di halaman detail toko)
+            'fit' => ['nullable', 'string', 'max:100'],
+            'thickness' => ['nullable', 'string', 'max:100'],
+            'advantages' => ['nullable', 'array', 'max:12'],
+            'advantages.*' => ['nullable', 'string', 'max:200'],
+            'care' => ['nullable', 'array', 'max:12'],
+            'care.*' => ['nullable', 'string', 'max:200'],
+
+            // Panduan ukuran
+            'size_chart' => ['nullable', 'array'],
+            'size_chart.headers' => ['nullable', 'array', 'max:8'],
+            'size_chart.headers.*' => ['nullable', 'string', 'max:40'],
+            'size_chart.rows' => ['nullable', 'array', 'max:30'],
+            'size_chart.rows.*' => ['nullable', 'array', 'max:8'],
+            'size_chart.rows.*.*' => ['nullable', 'string', 'max:60'],
+
+            // Warna + foto per warna
+            'colors' => ['nullable', 'array', 'max:20'],
+            'colors.*.name' => ['required', 'string', 'max:30'],
+            'colors.*.hex' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'colors.*.keep_photo' => ['nullable'],
+            'colors.*.photo' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:5120'],
+
             'variants' => ['nullable', 'array'],
             'variants.*.color' => ['nullable', 'string', 'max:30'],
             'variants.*.size' => ['nullable', 'string', 'max:20'],
@@ -176,16 +222,19 @@ class ProductController extends Controller
             'variants.*.extra_price' => ['nullable', 'string'],
             'variants.*.stock' => ['nullable', 'integer', 'min:0'],
 
-            'photos' => ['nullable', 'array', 'max:5'],
+            // Foto galeri: jumlahnya tidak dibatasi. remove_photos = id foto lama yang dibuang.
+            'photos' => ['nullable', 'array'],
             'photos.*' => ['image', 'mimes:jpeg,png,webp', 'max:5120'],
+            'remove_photos' => ['nullable', 'array'],
+            'remove_photos.*' => ['integer'],
 
-            'is_active' => ['nullable', 'boolean'],
-            'is_featured' => ['nullable', 'boolean'],
         ];
     }
 
-    private function mapToColumns(array $validated, Request $request): array
+    private function mapToColumns(array $validated, Request $request, ?array $existingDetails = null): array
     {
+        $colors = $this->colorDefs($validated);
+
         return [
             'name' => $validated['name'],
             'category' => $validated['category'],
@@ -193,10 +242,11 @@ class ProductController extends Controller
             'sku' => $validated['sku'],
             'label' => $validated['label'] ?? null,
             'description' => $validated['description'],
+            'details' => $this->buildDetails($validated, $existingDetails),
 
-            'colors' => $this->colorsFromVariants($validated['variants'] ?? []),
+            'colors' => $colors ?: $this->colorsFromVariants($validated['variants'] ?? []),
             'sizes' => $this->sizesFromVariants($validated['variants'] ?? []),
-            'variants_enabled' => $request->boolean('variants_enabled'),
+            'variants_enabled' => true, // varian selalu aktif
 
             'cost_price' => $this->toInt($validated['cost_price'] ?? null),
             'price' => $this->toInt($validated['price']) ?? 0,
@@ -212,8 +262,6 @@ class ProductController extends Controller
             'height' => $validated['height'] ?? null,
             'couriers' => $validated['couriers'] ?? [],
 
-            'active' => $request->boolean('is_active'),
-            'featured' => $request->boolean('is_featured'),
         ];
     }
 
@@ -229,7 +277,79 @@ class ProductController extends Controller
         return $digits === '' ? null : (int) $digits;
     }
 
-    // Warna produk diambil dari nama warna yang dipakai di baris varian;
+    // Daftar warna dari form (nama + hex). Hex dipakai untuk swatch jika warna belum punya foto.
+    private function colorDefs(array $validated): array
+    {
+        $seen = [];
+        $out = [];
+
+        foreach ($validated['colors'] ?? [] as $c) {
+            $name = trim((string) ($c['name'] ?? ''));
+            if ($name === '' || in_array($name, $seen, true)) {
+                continue;
+            }
+            $seen[] = $name;
+            $out[] = ['name' => $name, 'hex' => $c['hex'] ?? (self::COLORS[$name] ?? '#94A3B8')];
+        }
+
+        return $out;
+    }
+
+    // Konten halaman detail produk: paragraf pembuka, kartu spesifikasi, keunggulan, perawatan, panduan ukuran.
+    // Key lain yang sudah ada di kolom details (mis. "sold") dipertahankan.
+    private function buildDetails(array $validated, ?array $existing): array
+    {
+        $clean = fn ($list) => collect($list ?? [])
+            ->map(fn ($item) => trim((string) $item))
+            ->filter()
+            ->values()
+            ->all();
+
+        $specs = collect([
+            ['Bahan Utama', $validated['material'] ?? null],
+            ['Potongan', $validated['fit'] ?? null],
+            ['Ketebalan', $validated['thickness'] ?? null],
+        ])
+            ->filter(fn ($row) => filled($row[1]))
+            ->map(fn ($row) => ['label' => $row[0], 'value' => trim($row[1])])
+            ->values()
+            ->all();
+
+        return array_merge($existing ?? [], [
+            'lead' => trim($validated['description']),
+            'specs' => $specs,
+            'advantages' => $clean($validated['advantages'] ?? []),
+            'care' => $clean($validated['care'] ?? []),
+            'size_chart' => $this->buildSizeChart($validated['size_chart'] ?? []),
+        ]);
+    }
+
+    // Baris yang semua selnya kosong dibuang; kalau tidak ada baris sama sekali, panduan ukuran dianggap kosong.
+    private function buildSizeChart(array $input): ?array
+    {
+        $headers = collect($input['headers'] ?? [])
+            ->values()
+            ->map(fn ($h, $i) => trim((string) $h) !== '' ? trim((string) $h) : 'Kolom '.($i + 1))
+            ->all();
+
+        if (! $headers) {
+            return null;
+        }
+
+        $width = count($headers);
+        $rows = collect($input['rows'] ?? [])
+            ->map(fn ($row) => array_map(
+                fn ($cell) => trim((string) $cell),
+                array_pad(array_slice(array_values((array) $row), 0, $width), $width, '')
+            ))
+            ->filter(fn ($row) => collect($row)->contains(fn ($cell) => $cell !== ''))
+            ->values()
+            ->all();
+
+        return $rows ? ['headers' => $headers, 'rows' => $rows] : null;
+    }
+
+    // Cadangan: jika form tidak mengirim daftar warna, warna diambil dari nama warna di baris varian;
     // hex dicocokkan ke palet toko, jatuh ke abu-abu jika warna kustom.
     private function colorsFromVariants(array $variants): array
     {
@@ -284,32 +404,95 @@ class ProductController extends Controller
         }
     }
 
-    // Foto baru yang diunggah ditambahkan ke galeri; foto lama (belum ada mekanisme hapus per-foto di form) dibiarkan.
-    private function storePhotos(Product $product, Request $request): void
+    // Sinkronisasi foto: hapus foto galeri yang dibuang, simpan foto galeri baru (tanpa batas jumlah),
+    // lalu simpan/ganti/hapus foto per warna. Foto warna disimpan dengan label = nama warna,
+    // sehingga otomatis tampil di chip "Pilihan Warna" dan di bawah foto besar halaman detail toko.
+    private function syncPhotos(Product $product, Request $request, array $oldColorNames): void
     {
-        if (! $request->hasFile('photos')) {
-            return;
+        $deleted = [];
+
+        // 1. Foto galeri lama yang dihapus admin (foto warna tidak bisa dihapus lewat jalur ini)
+        $removeIds = array_map('intval', (array) $request->input('remove_photos', []));
+        if ($removeIds) {
+            $deleted = $product->productPhotos()->whereIn('id', $removeIds)->get()
+                ->reject(fn (ProductPhoto $p) => in_array($p->label, $oldColorNames, true))
+                ->map(fn (ProductPhoto $p) => $this->deletePhoto($p))
+                ->all();
         }
 
-        $nextOrder = (int) $product->productPhotos()->max('sort_order') + 1;
+        $next = (int) $product->productPhotos()->max('sort_order') + 1;
 
-        foreach ($request->file('photos') as $file) {
-            $path = $file->store('products', 'public');
-
-            $product->productPhotos()->create([
-                'path' => $path,
-                'label' => Str::of($file->getClientOriginalName())->beforeLast('.')->toString(),
-                'sort_order' => $nextOrder++,
-            ]);
+        // 2. Foto galeri baru
+        foreach ((array) $request->file('photos', []) as $file) {
+            $this->storePhoto($product, $file, Str::of($file->getClientOriginalName())->beforeLast('.')->toString(), $next++);
         }
 
-        // Kolom `image` (dipakai katalog toko) mengikuti foto pertama di galeri.
-        if (! $product->image) {
-            $first = $product->productPhotos()->orderBy('sort_order')->first();
-            if ($first) {
-                $product->update(['image' => $first->path]);
+        // 3. Foto per warna
+        $newColors = [];
+        foreach ((array) $request->input('colors', []) as $i => $c) {
+            $name = trim((string) ($c['name'] ?? ''));
+            if ($name === '' || in_array($name, $newColors, true)) {
+                continue;
+            }
+            $newColors[] = $name;
+
+            $file = $request->file("colors.$i.photo");
+            $keep = filter_var($c['keep_photo'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+            if ($file || ! $keep) {
+                foreach ($this->colorPhotos($product, $name, $oldColorNames) as $old) {
+                    $deleted[] = $this->deletePhoto($old);
+                }
+            }
+            if ($file) {
+                $this->storePhoto($product, $file, $name, $next++);
             }
         }
+
+        // 4. Warna yang dihapus dari produk: fotonya ikut dihapus
+        foreach (array_diff($oldColorNames, $newColors) as $gone) {
+            foreach ($this->colorPhotos($product, $gone, $oldColorNames) as $old) {
+                $deleted[] = $this->deletePhoto($old);
+            }
+        }
+
+        // 5. Sampul = foto pertama (urutan sort_order). Kolom `image` dipakai katalog/beranda toko.
+        $first = $product->productPhotos()->first();
+        if ($first) {
+            if ($product->image !== $first->path) {
+                $product->update(['image' => $first->path]);
+            }
+        } elseif ($product->image && in_array($product->image, $deleted, true)) {
+            $product->update(['image' => null]);
+        }
+    }
+
+    private function colorPhotos(Product $product, string $colorName, array $oldColorNames)
+    {
+        if (! in_array($colorName, $oldColorNames, true)) {
+            return collect();
+        }
+
+        return $product->productPhotos()->where('label', $colorName)->get();
+    }
+
+    private function storePhoto(Product $product, UploadedFile $file, string $label, int $order): void
+    {
+        $product->productPhotos()->create([
+            'path' => $file->store('products', 'public'),
+            'label' => $label,
+            'sort_order' => $order,
+        ]);
+    }
+
+    // Hapus file + record foto, kembalikan path-nya.
+    private function deletePhoto(ProductPhoto $photo): string
+    {
+        $path = $photo->path;
+        Storage::disk('public')->delete($path);
+        $photo->delete();
+
+        return $path;
     }
 
     // Jika varian aktif, total stok = jumlah stok semua varian (konsisten dengan perilaku form di sisi klien).

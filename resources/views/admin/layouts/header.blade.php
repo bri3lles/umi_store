@@ -2,7 +2,7 @@
     // Data dummy dipakai bila belum ada user yang login (tahap frontend).
     $admin         = auth()->user();
     $adminName     = $admin->name ?? 'Ibu Rahma';
-    $adminPosition = $admin->position ?? 'Owner';
+    $adminPosition = $admin->position ?? 'Admin';
 @endphp
 
 <header class="admin-header">
@@ -10,21 +10,21 @@
         <x-admin.icon name="menu" />
     </button>
 
-    <form class="admin-search" role="search" action="#" method="GET" onsubmit="return false">
+    {{-- Kolom pencarian hanya tampil di halaman dashboard --}}
+    @if (request()->routeIs('admin.dashboard'))
+        <form class="admin-search" role="search" action="#" method="GET" onsubmit="return false">
         <x-admin.icon name="search" :size="20" />
         <input type="search" name="q" placeholder="{{ __('common.search_placeholder') }}" aria-label="{{ __('common.search_label') }}" data-search-input autocomplete="off">
     </form>
+    @endif
 
     <div class="admin-header__right">
         <div class="dropdown" data-dropdown>
             <button type="button" class="admin-profile__btn" data-dropdown-toggle aria-expanded="false" aria-haspopup="menu">
-                @if (!empty($admin?->photo))
-                    <img class="admin-profile__photo" src="{{ asset('storage/' . $admin->photo) }}" alt="">
-                @else
-                    <x-admin.avatar :name="$adminName" />
-                @endif
+                {{-- Foto sama seperti di profil: foto unggahan, atau foto default bila belum ada --}}
+                <img class="admin-profile__photo" src="{{ $admin ? $admin->photoUrl() : \App\Models\User::DEFAULT_PHOTO }}" alt="">
                 <span class="admin-profile__text">
-                    <span class="admin-profile__name">{{ $adminName }} ({{ $adminPosition }})</span>
+                    <span class="admin-profile__name">{{ $adminName }}</span>
                 </span>
             </button>
         </div>

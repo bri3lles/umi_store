@@ -25,7 +25,7 @@
                     <div class="profile-avatar-wrapper">
 
                         <img
-                            src="{{ $user->foto_profil ?? 'https://i.pinimg.com/1200x/6b/ff/7a/6bff7ab751622668e3ef078064de7cfe.jpg' }}"
+                            src="{{ $user->photoUrl() }}"
                             alt="Foto Profil"
                             class="profile-avatar"
                         >
@@ -37,12 +37,12 @@
                     <div class="profile-user-info">
 
                         <h1>
-                            {{ $user->nama ?? 'Reva' }}
+                            {{ $user->name }}
                         </h1>
 
                         <p>
                             <i class="fa-regular fa-envelope"></i>
-                            {{ $user->email ?? 'siti.rahmawati@email.com' }}
+                            {{ $user->email }}
                         </p>
 
                     </div>

@@ -13,10 +13,10 @@
             <div class="address-header">
                 <div class="recipient-info">
                     <i class="fa-solid fa-location-dot"></i>
-                    <span id="displayRecipient">Memuat alamat...</span>
+                    <span id="displayRecipient"></span>
                 </div>
             </div>
-            <p class="address-detail" id="displayAddressText">Memuat alamat...</p>
+            <p class="address-detail" id="displayAddressText"></p>
             <div class="address-note" id="displayNoteBox">
                 <i class="fa-solid fa-circle-info"></i>
                 <span id="displayNoteText"></span>
@@ -30,16 +30,16 @@
 
         <h3 class="shipping-section-title">Pilih metode pengiriman</h3>
 
-        <div class="shipping-option-card selected" data-shipping-type="delivery" onclick="selectShipping(this, 18000, 'delivery')">
+        <div class="shipping-option-card selected" data-shipping-type="delivery" onclick="selectShipping(this, null, 'delivery')">
             <div class="shipping-left">
                 <input type="radio" name="shipping_method" value="delivery" checked>
                 <div class="shipping-info">
                     <h4>Dikirim <span class="badge-rekomendasi">Reguler</span></h4>
-                    <p>Reguler — J&amp;T Express / SiCepat</p>
-                    <p>Estimasi tiba dalam 2–3 hari kerja</p>
+                    <p>Menghitung ongkir...</p>
+                    <p>Estimasi tiba: -</p>
                 </div>
             </div>
-            <div class="shipping-price">Rp 18.000</div>
+            <div class="shipping-price" id="deliveryPrice">Menghitung...</div>
         </div>
 
         <div class="shipping-option-card" data-shipping-type="pickup" onclick="selectShipping(this, 0, 'pickup')">
@@ -97,7 +97,7 @@
         </div>
         <div class="price-row"><span>Subtotal Produk</span><span id="subtotalDisplay">Rp 0</span></div>
         <div class="price-row discount" id="discountRow" style="display:none;"><span>Diskon Voucher Belanja</span><span id="discountDisplay">-Rp 0</span></div>
-        <div class="price-row"><span>Biaya Pengiriman</span><span id="shippingFeeDisplay">Rp 18.000</span></div>
+        <div class="price-row"><span>Biaya Pengiriman</span><span id="shippingFeeDisplay">Rp 0</span></div>
         <div class="price-row free-ship"><span>Biaya Layanan &amp; Asuransi</span><span>GRATIS</span></div>
         <hr class="divider-line">
         <div class="total-row"><span class="total-label">Total Tagihan</span><span class="total-amount" id="grandTotalDisplay">Rp 0</span></div>
@@ -108,14 +108,28 @@
 <div class="modal-overlay" id="modalUbahAlamat" style="display:none;">
     <div class="modal-card">
         <div class="modal-header">
-            <h3>Ubah Alamat Pengiriman</h3>
+            <h3 id="addressModalHeading">Ubah Alamat Pengiriman</h3>
             <button type="button" class="modal-close" id="closeUbahModal"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="form-grid">
-            <div class="form-group"><label for="editName">Nama Penerima</label><input type="text" id="editName" class="form-control"></div>
-            <div class="form-group"><label for="editPhone">Nomor Handphone</label><input type="tel" id="editPhone" class="form-control"></div>
-            <div class="form-group full"><label for="editStreet">Alamat Lengkap</label><textarea id="editStreet" class="form-control" rows="3"></textarea></div>
-            <div class="form-group full"><label for="editNote">Catatan Pengiriman <span>(opsional)</span></label><input type="text" id="editNote" class="form-control"></div>
+            <div class="form-group">
+                <label for="editPhone">Nomor Handphone</label>
+                <input type="tel" id="editPhone" class="form-control">
+            </div>
+            <div class="form-group full">
+                <label for="editDestination">Kecamatan / Kota / Kode Pos</label>
+                <input type="text" id="editDestination" class="form-control" autocomplete="off" placeholder="Ketik minimal 3 huruf, mis. Bululawang">
+                <input type="hidden" id="editDestinationId">
+                <div id="destinationResults" class="destination-results"></div>
+            </div>
+            <div class="form-group full">
+                <label for="editStreet">Alamat Lengkap</label>
+                <textarea id="editStreet" class="form-control" rows="3" placeholder="Jalan, RT/RW, kelurahan, patokan"></textarea>
+            </div>
+            <div class="form-group full">
+                <label for="editNote">Catatan Pengiriman <span>(opsional)</span></label>
+                <input type="text" id="editNote" class="form-control">
+            </div>
         </div>
         <button type="button" class="btn-save-address" id="btnSaveEditAddress">Simpan Perubahan</button>
     </div>
@@ -123,10 +137,25 @@
 @endsection
 
 @push('scripts')
-<script src="https://app.sandbox.midtrans.com/snap/snap.js" data-client-key="{{ config('midtrans.client_key') }}"></script>
+<script src="{{ config('midtrans.is_production') ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js' }}" data-client-key="{{ config('midtrans.client_key') }}"></script>
 <script>
 window.umiCheckoutConfig = {
-    routes: { cart: @json(route('keranjang')), paymentToken: @json(route('midtrans.snap')), profile: @json(route('profile.pesanan')) },
+    routes: { 
+        cart: @json(route('keranjang')), 
+        paymentToken: @json(route('midtrans.snap')), 
+        profile: @json(route('profile.pesanan')), 
+        saveAddress: @json(route('profile.alamat.update')), 
+        cartClear: @json(route('cart.destroy-selected')),
+        shippingCost: @json(route('ongkir.hitung')), 
+        destinationSearch: @json(route('ongkir.tujuan')),
+        syncBase: @json(url('/checkout')),
+        orderBase: @json(url('/orders')),
+        checkoutBase: @json(url('/checkout')),
+    },
+    userId: @json(auth()->id()),
+    items: @json($checkoutItems),
+    // Alamat milik akun yang login (null = belum mengisi alamat).
+    address: @json($shippingAddress),
     csrfToken: @json(csrf_token())
 };
 </script>

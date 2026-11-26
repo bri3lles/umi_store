@@ -2,18 +2,17 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\CartController; // Pastikan controller ini ada jika ingin dipakai
+use App\Http\Controllers\CartController;
+use App\Http\Controllers\WishlistController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StoreController;
 use App\Http\Controllers\MidtransController;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use App\Http\Controllers\ShippingController;
+use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PengaturanController;
 
-
-Route::post('/midtrans/snap-token', [MidtransController::class, 'getSnapToken'])
-    ->name('midtrans.snap');
-
-// Saklar bahasa EN/ID. Disimpan ke session lalu dikembalikan ke halaman asal
-// (dibaca oleh App\Http\Middleware\SetLocale di setiap request berikutnya).
 Route::get('/lang/{locale}', function (string $locale) {
     abort_unless(in_array($locale, \App\Http\Middleware\SetLocale::SUPPORTED_LOCALES, true), 404);
 
@@ -23,38 +22,80 @@ Route::get('/lang/{locale}', function (string $locale) {
 })->name('lang.switch');
 
 // 1. Route Beranda
-Route::get('/', function () {
-    return view('beranda');
-})->name('beranda');
+Route::get('/', [StoreController::class, 'home'])->name('beranda');
 
 // 2. Route Katalog
-Route::get('/katalog', function () {
-    return view('katalog');
-})->name('katalog');
+Route::get('/katalog', [StoreController::class, 'catalog'])->name('katalog');
 
 // 3. Route Tentang
+// Alamat & jam layanan diambil dari Pengaturan Akun admin (tabel settings).
 Route::get('/about', function () {
-    return view('about');
+    $s = \App\Models\Setting::many([
+        'store_name' => 'Umi Store',
+        'open_time' => '08:00',
+        'close_time' => '17:00',
+        'store_address' => '',
+    ]);
+
+    return view('about', [
+        'storeName' => $s['store_name'],
+        'storeAddress' => filled($s['store_address'])
+            ? $s['store_address']
+            : 'Jl. Kenongo No.19, Krajan, Pringu, Kec. Bululawang, Kabupaten Malang, Jawa Timur 65171',
+        'openTime' => str_replace(':', '.', $s['open_time']),
+        'closeTime' => str_replace(':', '.', $s['close_time']),
+    ]);
 })->name('about');
 
-// 4. Route Detail Produk (Menggunakan data dummy yang lengkap)
-Route::get('/detail', function () {
-    $product = (object) [
-        'name' => 'Kaos Polos Cotton Combed',
-        'price' => 149000,
-    ];
+// 4. Route Detail Produk (data dari database; slug opsional -> produk aktif pertama)
+Route::get('/produk/{product:slug?}', [StoreController::class, 'detail'])->name('detail');
+Route::get('/detail', fn () => redirect()->route('detail'));
 
-    return view('detail', compact('product'));
-})->name('detail');
+// Keranjang & wishlist disimpan di database per akun, jadi semua route-nya butuh login.
+Route::middleware('auth')->group(function () {
+    Route::get('/keranjang', [CartController::class, 'index'])->name('keranjang');
+    Route::post('/keranjang', [CartController::class, 'store'])->name('cart.store');
+    Route::patch('/keranjang/pilih-semua', [CartController::class, 'selectAll'])->name('cart.select-all');
+    Route::delete('/keranjang/terpilih', [CartController::class, 'destroySelected'])->name('cart.destroy-selected');
+    Route::patch('/keranjang/{item}', [CartController::class, 'update'])->name('cart.update');
+    Route::delete('/keranjang/{item}', [CartController::class, 'destroy'])->name('cart.destroy');
+    Route::post('/keranjang/{item}/wishlist', [CartController::class, 'toWishlist'])->name('cart.wishlist');
 
-Route::get('/keranjang', function () {
-    return view('keranjang');
-})->name('keranjang');
+    Route::post('/wishlist/{product:slug}', [WishlistController::class, 'toggle'])->name('wishlist.toggle');
+    Route::delete('/wishlist/{product:slug}', [WishlistController::class, 'destroy'])->name('wishlist.destroy');
+ 
+    Route::get('/ongkir/tujuan', [ShippingController::class, 'destinations'])->name('ongkir.tujuan');
+    Route::post('/ongkir/hitung', [ShippingController::class, 'cost'])->name('ongkir.hitung');
+
+    Route::post('/midtrans/snap-token', [MidtransController::class, 'getSnapToken'])->name('midtrans.snap');
+    Route::get('/checkout/{order}/sync', [MidtransController::class, 'sync'])->name('checkout.sync');
+    Route::post('/checkout/{order}/abandon', [MidtransController::class, 'abandon'])->name('checkout.abandon');
+
+    Route::get('/pengaturan', [PengaturanController::class, 'index'])->name('pengaturan.index');
+    Route::put('/pengaturan/alamat', [PengaturanController::class, 'updateAddress'])->name('pengaturan.alamat.update');
+
+    // Checkout lama (/checkout) sudah digantikan halaman /diantar.
+    Route::get('/checkout', fn () => redirect()->route('diantar'));
+
+    Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+    Route::get('/orders/{orderNumber}', [OrderController::class, 'show'])->name('orders.show');
+});
+
+Route::post('/midtrans/notification', [MidtransController::class, 'notification'])->name('midtrans.notification');
 
 // 6. Route Diantar
+// Checkout butuh akun: alamat pengiriman disimpan di akun yang login.
 Route::get('/diantar', function () {
-    return view('diantar');
-})->name('diantar');
+    \App\Models\Order::releaseStaleFor(auth()->id());
+
+    return view('diantar', [
+        'shippingAddress' => auth()->user()->shippingAddress(),
+        // Item keranjang yang tercentang (dari database) = isi checkout.
+        'checkoutItems' => \App\Models\CartItem::where('user_id', auth()->id())
+            ->where('selected', true)->with('product.productVariants')->get()
+            ->filter->isAvailable()->map->toPayload()->values(),
+    ]);
+})->middleware('auth')->name('diantar');
 
 
 // Menampilkan halaman login
@@ -71,6 +112,16 @@ Route::post('/login', function (Request $request) {
     if (!Auth::attempt($credentials, $request->boolean('remember'))) {
         return back()->withErrors([
             'email' => 'Email atau password salah.',
+        ])->onlyInput('email');
+    }
+
+    if (Auth::user()->status === 'inactive') {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return back()->withErrors([
+            'email' => 'Akun ini dinonaktifkan. Hubungi pemilik toko.',
         ])->onlyInput('email');
     }
 
@@ -100,7 +151,9 @@ Route::post('/register', function (Request $request) {
         'name' => 'required|string|max:255',
         'phone' => 'required|string|max:20',
         'email' => 'required|string|email|max:255|unique:users,email',
-        'password' => 'required|string|min:6',
+        'password' => 'required|string|min:8',
+    ], [
+        'password.min' => 'Kata sandi minimal 8 karakter.',
     ]);
 
     $user = User::create([
@@ -118,20 +171,50 @@ Route::post('/register', function (Request $request) {
     return redirect()->route('profile.index');
 })->name('register.submit');
 
-Route::get('/profile', [ProfileController::class, 'index'])
-    ->name('profile.index');
+// Halaman profil hanya untuk akun yang login (tanpa ini tamu melihat data kosong/dummy).
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'index'])
+        ->name('profile.index');
 
-Route::get('/profile/pesanan', [ProfileController::class, 'pesanan'])
-    ->name('profile.pesanan');
+    Route::get('/profile/pesanan', [ProfileController::class, 'pesanan'])
+        ->name('profile.pesanan');
 
-Route::get('/profile/wishlist', [ProfileController::class, 'wishlist'])
-    ->name('profile.wishlist');
+    Route::post('/profile/pesanan/{order}/terima', [ProfileController::class, 'receiveOrder'])
+        ->name('profile.pesanan.receive');
 
-Route::get('/profile/pengaturan', [ProfileController::class, 'pengaturan'])
-    ->name('profile.pengaturan');
+    Route::post('/profile/pesanan/{order}/ulasan', [ProfileController::class, 'storeReview'])
+        ->name('profile.pesanan.review');
 
-Route::get('/retur', function () {
-    return view('retur.index');
-})->name('retur.index');
+    Route::get('/profile/wishlist', [ProfileController::class, 'wishlist'])
+        ->name('profile.wishlist');
+
+    Route::get('/profile/pengaturan', [ProfileController::class, 'pengaturan'])
+        ->name('profile.pengaturan');
+
+    Route::post('/profile/alamat', [ProfileController::class, 'updateAddress'])
+        ->name('profile.alamat.update');
+
+    Route::post('/profile/pengaturan', [ProfileController::class, 'updateProfile'])
+        ->name('profile.update');
+
+    Route::post('/profile/kata-sandi', [ProfileController::class, 'updatePassword'])
+        ->name('profile.password.update');
+
+    Route::post('/profile/email', [ProfileController::class, 'updateEmail'])
+        ->name('profile.email.update');
+
+    Route::post('/profile/telepon', [ProfileController::class, 'updatePhone'])
+        ->name('profile.phone.update');
+});
+
+// Retur / refund (pembeli): formulir, kirim resi balik, jawab penawaran toko.
+Route::middleware('auth')->group(function () {
+    Route::get('/retur', [\App\Http\Controllers\ReturnController::class, 'create'])->name('retur.index');
+    Route::get('/retur/{retur}', [\App\Http\Controllers\ReturnController::class, 'show'])->whereNumber('retur')->name('retur.show');
+    Route::post('/retur', [\App\Http\Controllers\ReturnController::class, 'store'])->name('retur.store');
+    Route::post('/retur/{retur}/resi', [\App\Http\Controllers\ReturnController::class, 'ship'])->name('retur.ship');
+    Route::post('/retur/{retur}/penawaran/{answer}', [\App\Http\Controllers\ReturnController::class, 'offer'])
+        ->whereIn('answer', ['accept', 'decline'])->name('retur.offer');
+});
 
 require __DIR__.'/admin.php';

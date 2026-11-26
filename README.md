@@ -18,7 +18,8 @@ Laravel 13 e-commerce apparel untuk Umi Store.
 2. Salin `.env.example` menjadi `.env` lalu isi `APP_KEY` dan kredensial Midtrans.
 3. Pastikan PHP memiliki extension `pdo_sqlite` jika menggunakan SQLite.
 4. `php artisan key:generate`
-5. `php artisan migrate --seed`
+5. `php artisan migrate --seed` (membuat akun admin + katalog produk)
+   Opsional, data contoh pesanan/ulasan/retur untuk mencoba panel admin: `php artisan db:seed --class=DemoDataSeeder`
 6. `php artisan serve`
 
 ## Akun admin seed

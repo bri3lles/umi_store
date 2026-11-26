@@ -1,59 +1,30 @@
 document.addEventListener('DOMContentLoaded', function () {
 
-    initOrderFilter();
-    initOrderSearch();
-    initOrderSort();
     initReviewMediaUpload();
     initReturnMediaUpload();
+    initOrderSort();
     initModalOutsideClick();
 
 });
 
-
 /* =========================================================
-   DATA PESANAN
+   DATA PESANAN (dari database, diisi oleh Blade)
 ========================================================= */
 
-const orderData = {
+const orderData = Object.assign({}, window.umiOrders || {});
+const returnData = window.umiReturns || {};
 
-    'ORD-98305': {
-        product: 'Silk Satin Floral Tunic Navy',
-        price: 389000,
-        date: '24 Okt 2024, 09:15 WIB'
-    },
+function esc(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
 
-    'ORD-97812': {
-        product: 'Premium Pleated Hijab Pashmina Dusty Pink',
-        price: 198000,
-        date: '23 Okt 2024, 14:20 WIB'
-    },
-
-    'ORD-96420': {
-        product: 'Linen Oversized Blazer Khaki',
-        price: 549000,
-        date: '22 Okt 2024, 11:05 WIB'
-    },
-
-    'ORD-95110': {
-        product: 'Gamis Rayon Viscose Bohemian Olive',
-        price: 420000,
-        date: '18 Okt 2024, 16:40 WIB'
-    },
-
-    'ORD-94200': {
-        product: 'Basic Knit Cardigan Ivory',
-        price: 275000,
-        date: '10 Okt 2024, 13:10 WIB'
-    },
-
-    'ORD-93041': {
-        product: 'Midi Dress Katun Embroidery Terracotta',
-        price: 315000,
-        date: '05 Okt 2024, 10:00 WIB'
-    }
-
-};
-
+function csrfToken() {
+    return (window.umiOrderConfig && window.umiOrderConfig.csrfToken) || '';
+}
 
 /* =========================================================
    MODAL DASAR
@@ -112,42 +83,46 @@ function openOrderDetailModal(orderId) {
 
     if (!order) return;
 
-    const title = document.getElementById('detailModalTitle');
-    const subtitle = document.getElementById('detailModalSubtitle');
-    const product = document.getElementById('detailProductName');
-    const price = document.getElementById('detailProductPrice');
-    const subtotal = document.getElementById('detailSubtotal');
-    const total = document.getElementById('detailTotal');
+    const set = function (id, text) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    };
 
-    if (title) {
-        title.textContent = 'Detail Pesanan #' + orderId;
+    set('detailModalTitle', 'Detail Pesanan #' + order.number);
+    set('detailModalSubtitle', 'Waktu transaksi: ' + order.date);
+
+    set('detailAddressHeading', order.pickup ? 'Pengambilan di Toko' : 'Alamat Pengiriman');
+    set('detailReceiver', order.pickup ? 'Ambil di toko' : (order.receiver || '-'));
+    set('detailPhone', order.phone && !order.pickup ? '(' + order.phone + ')' : '');
+    set('detailAddress', order.address || '-');
+
+    const addrCard = document.getElementById('detailAddress') && document.getElementById('detailAddress').closest('.modal-info-card');
+    if (addrCard) addrCard.style.display = order.legacy ? 'none' : '';
+    const shipCard = document.getElementById('detailShippingCard');
+    if (shipCard) shipCard.style.display = (order.pickup || order.legacy) ? 'none' : '';
+    set('detailCourier', order.courier || '-');
+    set('detailEtd', order.etd || '-');
+    set('detailResi', order.resi || '-');
+    const resiRow = document.getElementById('detailResiRow');
+    if (resiRow) resiRow.style.display = order.resi ? '' : 'none';
+
+    const items = document.getElementById('detailItems');
+    if (items) {
+        items.innerHTML = order.items.map(function (item) {
+            return '<div class="modal-product">' +
+                '<div><strong>' + esc(item.name) + '</strong>' +
+                '<p>' + esc(item.variant) + ' · ' + item.qty + ' pcs × ' + esc(item.unit_label) + '</p></div>' +
+                '<strong>' + esc(item.price_label) + '</strong></div>';
+        }).join('');
     }
 
-    if (subtitle) {
-        subtitle.textContent =
-            'Waktu transaksi: ' + order.date;
-    }
-
-    if (product) {
-        product.textContent = order.product;
-    }
-
-    if (price) {
-        price.textContent = formatRupiah(order.price);
-    }
-
-    if (subtotal) {
-        subtotal.textContent = formatRupiah(order.price);
-    }
-
-    if (total) {
-        total.textContent = formatRupiah(order.price);
-    }
+    set('detailSubtotal', order.subtotal_label);
+    set('detailShipping', order.shipping_label);
+    set('detailMethod', order.method);
+    set('detailTotal', order.total_label);
 
     openModal('orderDetailModal');
-
 }
-
 
 /* =========================================================
    BATALKAN PESANAN
@@ -246,67 +221,90 @@ function submitPaymentModal() {
 
 
 /* =========================================================
+   PESANAN DITERIMA (Dikirim -> Selesai, terlihat di admin)
+========================================================= */
+
+async function receiveOrder(orderId) {
+
+    const order = orderData[orderId];
+
+    if (!order) return;
+
+    if (!confirm('Konfirmasi bahwa pesanan #' + order.number + ' sudah kamu terima?')) return;
+
+    try {
+        const res = await fetch(order.urls.receive, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken() }
+        });
+        const data = await res.json().catch(function () { return {}; });
+
+        if (!res.ok) {
+            alert(data.message || 'Gagal mengonfirmasi pesanan.');
+            return;
+        }
+
+        window.location.reload();
+    } catch (e) {
+        alert('Koneksi bermasalah. Silakan coba lagi.');
+    }
+}
+
+/* =========================================================
    REVIEW
 ========================================================= */
 
 let selectedReviewOrder = null;
+let selectedReviewProduct = null;
 let selectedRating = 5;
-
+let reviewFiles = [];
 
 function openReviewModal(orderId) {
 
+    const order = orderData[orderId];
+
+    if (!order) return;
+
+    // Ulasan per produk: buka produk pertama yang belum diulas.
+    const item = order.items.find(function (i) { return !i.reviewed; });
+
+    if (!item) return;
+
     selectedReviewOrder = orderId;
+    selectedReviewProduct = item.product_id;
+
+    const img = document.getElementById('reviewProductImg');
+    const name = document.getElementById('reviewProductName');
+    const meta = document.getElementById('reviewProductMeta');
+
+    if (img) img.src = item.image;
+    if (name) name.textContent = item.name;
+    if (meta) meta.textContent = item.variant + ' · Pesanan #' + order.number;
 
     setStarRating(5);
 
-    const reviewText =
-        document.getElementById('reviewText');
+    const reviewText = document.getElementById('reviewText');
+    const mediaInput = document.getElementById('reviewMedia');
 
-    const mediaInput =
-        document.getElementById('reviewMedia');
+    if (reviewText) reviewText.value = '';
+    if (mediaInput) mediaInput.value = '';
 
-    const preview =
-        document.getElementById('reviewMediaPreview');
-
-    if (reviewText) {
-        reviewText.value = '';
-    }
-
-    if (mediaInput) {
-        mediaInput.value = '';
-    }
-
-    if (preview) {
-        preview.innerHTML = '';
-    }
+    reviewFiles = [];
+    renderReviewMedia();
 
     openModal('reviewModal');
-
 }
-
 
 function setStarRating(rating) {
 
     selectedRating = rating;
 
-    const stars =
-        document.querySelectorAll(
-            '#ratingStarContainer button'
-        );
+    const stars = document.querySelectorAll('#ratingStarContainer button');
 
     stars.forEach(function (star) {
-
-        const value =
-            Number(star.dataset.rating);
-
-        if (value <= rating) {
-            star.style.opacity = '1';
-        } else {
-            star.style.opacity = '.25';
-        }
-
+        const value = Number(star.dataset.rating);
+        star.style.opacity = value <= rating ? '1' : '.25';
     });
-
 
     const labels = [
         '1 Bintang · Sangat Kurang',
@@ -316,145 +314,76 @@ function setStarRating(rating) {
         '5 Bintang · Sangat Memuaskan'
     ];
 
-    const text =
-        document.getElementById('starRatingText');
+    const text = document.getElementById('starRatingText');
 
-    if (text) {
-        text.textContent =
-            labels[rating - 1];
-    }
-
+    if (text) text.textContent = labels[rating - 1];
 }
 
-
 /* =========================================================
-   UPLOAD FOTO / VIDEO ULASAN
+   UPLOAD FOTO ULASAN
 ========================================================= */
 
 function initReviewMediaUpload() {
 
-    const input =
-        document.getElementById('reviewMedia');
+    const input = document.getElementById('reviewMedia');
 
     if (!input) return;
 
     input.addEventListener('change', function () {
 
-        renderReviewMedia(this.files);
+        Array.from(this.files).forEach(function (file) {
+            if (file.type.startsWith('image/') && reviewFiles.length < 5) {
+                reviewFiles.push(file);
+            }
+        });
 
+        this.value = '';
+        renderReviewMedia();
     });
-
 }
 
+function renderReviewMedia() {
 
-function renderReviewMedia(files) {
-
-    const preview =
-        document.getElementById('reviewMediaPreview');
+    const preview = document.getElementById('reviewMediaPreview');
 
     if (!preview) return;
 
     preview.innerHTML = '';
 
-    let imageCount = 0;
-    let videoCount = 0;
+    reviewFiles.forEach(function (file, index) {
 
-    Array.from(files).forEach(function (file) {
+        const item = document.createElement('div');
+        item.className = 'media-preview-item';
 
-        const isImage =
-            file.type.startsWith('image/');
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(file);
+        img.alt = 'Preview foto';
+        item.appendChild(img);
 
-        const isVideo =
-            file.type.startsWith('video/');
-
-        if (isImage && imageCount >= 5) {
-            return;
-        }
-
-        if (isVideo && videoCount >= 1) {
-            return;
-        }
-
-        if (!isImage && !isVideo) {
-            return;
-        }
-
-
-        if (isImage) imageCount++;
-        if (isVideo) videoCount++;
-
-
-        const item =
-            document.createElement('div');
-
-        item.className =
-            'media-preview-item';
-
-
-        const removeButton =
-            document.createElement('button');
-
+        const removeButton = document.createElement('button');
         removeButton.type = 'button';
         removeButton.className = 'media-remove';
         removeButton.textContent = '×';
-
-
-        if (isImage) {
-
-            const img =
-                document.createElement('img');
-
-            img.src =
-                URL.createObjectURL(file);
-
-            img.alt =
-                'Preview foto';
-
-            item.appendChild(img);
-
-        }
-
-
-        if (isVideo) {
-
-            const video =
-                document.createElement('video');
-
-            video.src =
-                URL.createObjectURL(file);
-
-            video.controls = true;
-
-            item.appendChild(video);
-
-        }
-
-
-        removeButton.addEventListener(
-            'click',
-            function () {
-                item.remove();
-            }
-        );
-
-
+        removeButton.addEventListener('click', function () {
+            reviewFiles.splice(index, 1);
+            renderReviewMedia();
+        });
         item.appendChild(removeButton);
 
         preview.appendChild(item);
-
     });
-
 }
-
 
 /* =========================================================
    KIRIM ULASAN
 ========================================================= */
 
-function submitReviewModal() {
+async function submitReviewModal() {
 
-    const text =
-        document.getElementById('reviewText');
+    const order = orderData[selectedReviewOrder];
+    const text = document.getElementById('reviewText');
+
+    if (!order || !selectedReviewProduct) return;
 
     if (!selectedRating) {
         alert('Silakan pilih rating terlebih dahulu.');
@@ -462,26 +391,36 @@ function submitReviewModal() {
     }
 
     if (!text || !text.value.trim()) {
-
-        alert(
-            'Silakan tulis ulasan terlebih dahulu.'
-        );
-
+        alert('Silakan tulis ulasan terlebih dahulu.');
         return;
     }
 
+    const form = new FormData();
+    form.append('product_id', selectedReviewProduct);
+    form.append('rating', selectedRating);
+    form.append('comment', text.value.trim());
+    reviewFiles.forEach(function (file) { form.append('photos[]', file); });
 
-    alert(
-        'Ulasan berhasil dikirim!\n' +
-        'Rating: ' +
-        selectedRating +
-        ' bintang.'
-    );
+    try {
+        const res = await fetch(order.urls.review, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+            body: form
+        });
+        const data = await res.json().catch(function () { return {}; });
 
-    closeAllModals();
+        if (!res.ok) {
+            const firstError = data.errors ? Object.values(data.errors)[0][0] : null;
+            alert(firstError || data.message || 'Gagal mengirim ulasan.');
+            return;
+        }
 
+        alert('Ulasan berhasil dikirim! Terima kasih.');
+        window.location.reload();
+    } catch (e) {
+        alert('Koneksi bermasalah. Silakan coba lagi.');
+    }
 }
-
 
 /* =========================================================
    LIHAT ULASAN
@@ -489,10 +428,35 @@ function submitReviewModal() {
 
 function openViewReviewModal(orderId) {
 
+    const order = orderData[orderId];
+    const body = document.getElementById('viewReviewBody');
+
+    if (!order || !body) return;
+
+    body.innerHTML = order.items.filter(function (i) { return i.review; }).map(function (item) {
+
+        const r = item.review;
+        const photos = r.photos.length
+            ? '<div class="buyer-media"><span>FOTO DARI PEMBELI</span><div class="buyer-media-grid">' +
+              r.photos.map(function (url) {
+                  return '<div class="buyer-media-item"><img src="' + esc(url) + '" alt="Dokumentasi pembeli"></div>';
+              }).join('') + '</div></div>'
+            : '';
+        const reply = r.reply
+            ? '<div class="review-content"><span>BALASAN TOKO</span><p>' + esc(r.reply) + '</p></div>'
+            : '';
+
+        return '<div class="review-product"><img src="' + esc(item.image) + '" alt="' + esc(item.name) + '">' +
+            '<div><strong>' + esc(item.name) + '</strong><p>' + esc(item.variant) + ' · Pesanan #' + esc(order.number) + '</p></div></div>' +
+            '<div class="existing-rating"><div class="existing-stars">' + '★'.repeat(r.rating) + '</div>' +
+            '<strong>' + r.rating + '.0 / 5.0</strong></div>' +
+            '<div class="review-content"><span>ULASAN TESTIMONI</span><p>' + esc(r.comment) + '</p></div>' +
+            photos + reply;
+
+    }).join('<hr style="margin:18px 0;border:0;border-top:1px solid #e5e7eb">');
+
     openModal('viewReviewModal');
-
 }
-
 
 /* =========================================================
    PENGEMBALIAN
@@ -514,17 +478,107 @@ function openReturnModal(orderId) {
    DETAIL RETUR
 ========================================================= */
 
-function openReturnDetailModal(orderId) {
+function openReturnDetailModal(id) {
 
-    const subtitle =
-        document.getElementById('returnDetailSubtitle');
+    const r = returnData[id];
+    const body = document.getElementById('returnDetailBody');
 
-    if (subtitle) {
-        subtitle.textContent =
-            '#' + orderId + ' · Pengembalian';
+    if (!r || !body) return;
+
+    const subtitle = document.getElementById('returnDetailSubtitle');
+    if (subtitle) subtitle.textContent = r.no + ' · Pesanan #' + r.order_number;
+
+    const row = function (k, v) {
+        return v ? '<div class="return-info-row"><span>' + k + '</span><strong>' + v + '</strong></div>' : '';
+    };
+
+    const photos = r.photos.length
+        ? '<div class="return-evidence">' + r.photos.map(function (u) {
+              return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="Bukti retur"></a>';
+          }).join('') + '</div>'
+        : '';
+
+    let action = '';
+
+    if (r.can_answer_offer) {
+        action = '<div class="modal-info-card"><div class="modal-card-heading"><i class="fa-solid fa-tag"></i><h4>Penawaran dari Toko</h4></div>' +
+            '<p class="return-note">Toko menawarkan <strong>' + esc(r.offer_label) + '</strong>. Jika diterima, pengajuan retur ditutup dan barang tidak perlu dikembalikan.</p>' +
+            '<div class="return-ship-form"><button type="button" class="btn btn-primary" onclick="answerReturnOffer(' + r.id + ', \'accept\')">Terima Penawaran</button>' +
+            '<button type="button" class="btn btn-outline" onclick="answerReturnOffer(' + r.id + ', \'decline\')">Tolak &amp; Lanjutkan Retur</button></div></div>';
+    } else if (r.status === 'awaiting') {
+        action = '<div class="modal-info-card"><div class="modal-card-heading"><i class="fa-solid fa-truck-fast"></i><h4>Kirim Barang ke Toko</h4></div>' +
+            '<div class="return-address">' + esc(r.store_address || 'Alamat toko belum diatur. Hubungi toko.') + '</div>' +
+            (r.cost_label ? '<p class="return-note">Ongkir kirim balik: <strong>' + esc(r.cost_label) + '</strong></p>' : '') +
+            (r.tracking_back
+                ? '<p class="return-note">Ekspedisi: <strong>' + esc(r.courier_back) + '</strong> · Resi: <strong>' + esc(r.tracking_back) + '</strong></p>'
+                : '<form class="return-ship-form" onsubmit="return submitReturnShipping(event, ' + r.id + ')">' +
+                  '<input type="text" name="courier" maxlength="60" placeholder="Ekspedisi (mis. JNE, J&amp;T)" required>' +
+                  '<input type="text" name="tracking" maxlength="60" minlength="5" placeholder="Nomor resi" required>' +
+                  '<button type="submit" class="btn btn-primary">Simpan Resi</button></form>') +
+            '</div>';
     }
 
+    body.innerHTML =
+        '<div class="return-detail-status"><div class="return-status-icon is-' + esc(r.tone) + '"><i class="fa-solid fa-circle-info"></i></div>' +
+        '<div><strong>' + esc(r.headline) + '</strong><p>' + esc(r.text) + '</p></div></div>' +
+        action +
+        '<div class="modal-info-card"><div class="modal-card-heading"><i class="fa-solid fa-box-open"></i><h4>Produk yang Dikembalikan</h4></div>' +
+        '<div class="return-product"><div><h4>' + esc(r.product) + '</h4><p>' + esc(r.variant) + ' · ' + r.qty + ' item</p><strong>' + esc(r.amount_label) + '</strong></div></div></div>' +
+        '<div class="return-detail-grid">' +
+        '<div class="modal-info-card"><div class="modal-card-heading"><i class="fa-solid fa-circle-info"></i><h4>Informasi Retur</h4></div>' +
+        row('Tanggal Pengajuan', esc(r.date)) + row('Alasan', esc(r.reason)) + row('Diminta', esc(r.resolution_label) + (r.exchange_to ? ' (' + esc(r.exchange_to) + ')' : '')) +
+        row('Pengiriman Balik', esc(r.method_label)) + row('Hasil Pengecekan', r.qc ? esc(r.qc) : '') +
+        (r.description ? '<p class="return-note">“' + esc(r.description) + '”</p>' : '') + photos + '</div>' +
+        '<div class="modal-info-card"><div class="modal-card-heading"><i class="fa-solid fa-clock-rotate-left"></i><h4>Riwayat</h4></div>' +
+        '<ul class="return-timeline">' + r.timeline.map(function (t) {
+            return '<li>' + esc(t.label) + (t.time ? '<small>' + esc(t.time) + '</small>' : '') + '</li>';
+        }).join('') + '</ul>' +
+        (r.bank ? '<div class="refund-account-detail"><span>Rekening Refund</span><strong>' + esc(r.bank) + '</strong></div>' : '') + '</div>' +
+        '</div>';
+
     openModal('returnDetailModal');
+}
+
+function postReturn(url, payload) {
+    return fetch(url, {
+        method: 'POST',
+        headers: { 'X-CSRF-TOKEN': csrfToken(), 'Accept': 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload || {})
+    }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+            if (!res.ok) {
+                const errs = data.errors ? Object.values(data.errors)[0][0] : null;
+                throw new Error(errs || data.message || 'Terjadi kesalahan. Coba lagi.');
+            }
+            return data;
+        });
+    });
+}
+
+function answerReturnOffer(id, answer) {
+    const r = returnData[id];
+    if (!r) return;
+    const msg = answer === 'accept'
+        ? 'Terima ' + r.offer_label + '? Pengajuan retur akan ditutup dan barang tidak dikembalikan.'
+        : 'Tolak penawaran dan lanjutkan pengajuan retur?';
+    if (!window.confirm(msg)) return;
+
+    postReturn(r.urls[answer]).then(function () {
+        window.location.href = window.location.pathname + '?tab=pengembalian';
+    }).catch(function (e) { alert(e.message); });
+}
+
+function submitReturnShipping(event, id) {
+    event.preventDefault();
+    const r = returnData[id];
+    const form = event.target;
+    postReturn(r.urls.ship, {
+        courier: form.courier.value,
+        tracking: form.tracking.value
+    }).then(function () {
+        window.location.href = window.location.pathname + '?tab=pengembalian';
+    }).catch(function (e) { alert(e.message); });
+    return false;
 }
 
 
@@ -671,13 +725,22 @@ function applyOrderFilter() {
 }
 
 
-// Jalankan pertama kali
+// Jalankan pertama kali (mis. /profile/pesanan?tab=pengembalian)
+(function () {
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    const pill = tab && document.querySelector('.filter-pill[data-filter="' + tab + '"]');
+    if (pill) pill.click();
+})();
 applyOrderFilter();
 
 
 /* =========================================================
    SEARCH
 ========================================================= */
+
+function filterOrders() {
+    applyOrderFilter();
+}
 
 function initOrderSearch() {
 

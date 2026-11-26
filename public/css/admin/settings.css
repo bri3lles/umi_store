@@ -26,7 +26,7 @@
 
 .time-range { display: flex; align-items: center; gap: 8px; }
 .time-range input { flex: 1; }
-.map-box { position: relative; height: 160px; overflow: hidden; border-radius: 12px; background: linear-gradient(135deg, #E4E8F6, #F3F4FC); }
+.map-box { position: relative; min-height: 160px; height: 100%; overflow: hidden; border-radius: 12px; background: linear-gradient(135deg, #E4E8F6, #F3F4FC); }
 .map-box__fake { position: absolute; inset: 0; display: grid; place-items: center; color: #A9B4D0; background-image: radial-gradient(circle at 20% 30%, rgba(29,78,216,.08), transparent 40%), radial-gradient(circle at 80% 70%, rgba(18,183,106,.08), transparent 40%); }
 .map-box__pin { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; background: #fff; box-shadow: 0 2px 8px rgba(16,24,40,.12); font-size: 12px; font-weight: 600; color: var(--admin-primary); }
 
@@ -60,4 +60,88 @@
 @media (max-width: 639px) {
     .settings-actions .btn { flex: 1; }
     .profile-strip { flex-wrap: wrap; }
+}
+
+/* Foto profil admin */
+.admin-photo { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; display: block; background: #E4E8F6; }
+.profile-strip { align-items: flex-start; }
+.profile-strip__body { min-width: 0; }
+.photo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.photo-actions .btn--danger-text { color: var(--admin-danger); }
+.photo-hint { display: block; margin-top: 6px; font-size: 12px; color: var(--admin-muted); }
+
+/* Kata sandi */
+.password-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 10px; background: #F3F4FC; }
+.password-row__text { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--admin-muted); }
+.password-row__text svg { flex-shrink: 0; }
+.modal .form-fill .input { background: #F3F4FC; }
+
+/* Alamat & peta berdampingan */
+.address-map-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.address-map-row .textarea { height: 100%; min-height: 160px; resize: none; }
+@media (max-width: 639px) {
+    .address-map-row { grid-template-columns: 1fr; }
+    .password-row { flex-direction: column; align-items: flex-start; }
+}
+
+
+/* =====================================================================
+   Desain baru: Pengaturan Akun & Toko (.st-*) — memakai token .ui-page
+   ===================================================================== */
+.st-form { display: flex; flex-direction: column; gap: 20px; }
+.st-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.st-card { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.st-card__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid rgba(196, 198, 210, .5); }
+.st-card__head h2 { margin: 0; font: 600 18px/24px 'Red Hat Text', 'Inter', sans-serif; }
+.st-muted { display: block; font-size: 13px; line-height: 18px; color: var(--c-text-2); }
+
+.st-avatar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.st-avatar { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.st-avatar img { width: 48px; height: 48px; flex-shrink: 0; border-radius: 50%; object-fit: cover; background: var(--c-sec); }
+.st-avatar b { display: block; font: 600 15px/20px 'Red Hat Text', 'Inter', sans-serif; }
+.st-avatar-actions { display: flex; gap: 8px; }
+
+.st-fields { display: flex; flex-direction: column; gap: 12px; }
+.st-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.st-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.st-field label, .st-label { font: 600 12px/16px 'Instrument Sans', 'Inter', sans-serif; color: var(--c-text); }
+.st-input {
+    width: 100%; padding: 8px 14px; border: 1px solid rgba(196, 198, 210, .6); border-radius: 8px; background: var(--c-low);
+    font: 400 14px/20px 'Instrument Sans', 'Inter', sans-serif; color: var(--c-text);
+}
+.st-input:focus { outline: none; border-color: var(--c-primary); box-shadow: 0 0 0 1px var(--c-primary); }
+.st-input--mono { font: 500 12px/16px 'Spline Sans Mono', ui-monospace, monospace; }
+textarea.st-input { resize: vertical; }
+.st-time { display: flex; align-items: center; gap: 8px; }
+.st-time .st-input { flex: 1; min-width: 0; text-align: center; padding: 8px 10px; }
+.st-time > span { color: var(--c-text-2); }
+
+.st-password { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 12px; border-top: 1px solid rgba(196, 198, 210, .5); }
+.st-password b { display: block; font: 600 13px/18px 'Instrument Sans', sans-serif; }
+
+/* Pil Toko Buka / Tutup */
+.st-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 4px 12px; border-radius: 999px; cursor: pointer; font: 600 12px/16px 'Instrument Sans', sans-serif; transition: background .12s ease-out, color .12s ease-out; }
+.st-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.st-toggle__dot { width: 8px; height: 8px; border-radius: 50%; }
+.st-toggle.is-open { background: var(--c-success-bg); color: var(--c-success-tx); }
+.st-toggle.is-open .st-toggle__dot { background: var(--c-success); }
+.st-toggle.is-closed { background: var(--c-error-bg); color: var(--c-error); }
+.st-toggle.is-closed .st-toggle__dot { background: var(--c-error); }
+.st-toggle:has(input:focus-visible) { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+
+.st-pin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding: 14px; border-radius: 8px; background: var(--c-low); border: 1px solid rgba(196, 198, 210, .5); }
+.st-pin__info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.st-pin__info b { display: block; font: 600 13px/18px 'Instrument Sans', sans-serif; }
+.st-pin__icon { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; background: var(--c-sec); color: var(--c-primary); }
+.st-pin .ui-btn--sm { background: #fff; }
+.st-pin .ui-btn--sm:hover { background: var(--c-high); }
+
+.st-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding-top: 8px; border-top: 1px solid rgba(196, 198, 210, .4); }
+
+@media (max-width: 1023px) {
+    .st-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 639px) {
+    .st-two { grid-template-columns: 1fr; }
+    .st-actions .ui-btn { flex: 1; }
 }

@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ReturnController;
 use App\Http\Controllers\Admin\StockController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Middleware\AdminLocale;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\Route;
 | dan name prefix 'admin.' (mis. route('admin.orders.index')).
 */
 
-Route::middleware(['auth', 'can:admin'])
+Route::middleware(['auth', 'can:admin', AdminLocale::class])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
@@ -30,14 +31,19 @@ Route::middleware(['auth', 'can:admin'])
         // User dibuat lewat pendaftaran pelanggan, jadi admin hanya melihat, mengubah role, dan menghapus.
         Route::resource('users', UserController::class)->only(['index', 'show', 'destroy']);
         Route::patch('users/{user}/role', [UserController::class, 'updateRole'])->name('users.role');
+        Route::patch('users/{user}/status', [UserController::class, 'updateStatus'])->name('users.status');
 
+        Route::patch('products/{product}/status', [ProductController::class, 'toggleStatus'])->name('products.status');
         Route::resource('products', ProductController::class);
 
         Route::get('stock', [StockController::class, 'index'])->name('stock.index');
         Route::post('stock/{item}/adjust', [StockController::class, 'adjust'])->name('stock.adjust');
 
         Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
+        Route::get('orders/{order}', [OrderController::class, 'show'])->whereNumber('order')->name('orders.show');
+        Route::post('orders/{order}/picked-up', [OrderController::class, 'pickedUp'])->name('orders.pickedup');
         Route::post('orders/{order}/ship', [OrderController::class, 'ship'])->name('orders.ship');
+        Route::post('orders/{order}/dispatch', [OrderController::class, 'dispatch'])->name('orders.dispatch');
         Route::post('orders/{order}/accept', [OrderController::class, 'accept'])->name('orders.accept');
         Route::post('orders/{order}/reject', [OrderController::class, 'reject'])->name('orders.reject');
         Route::post('orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status');
@@ -50,6 +56,7 @@ Route::middleware(['auth', 'can:admin'])
 
         Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
         Route::put('settings', [SettingController::class, 'update'])->name('settings.update');
+        Route::put('settings/password', [SettingController::class, 'updatePassword'])->name('settings.password');
 
         Route::get('reviews', [ReviewController::class, 'index'])->name('reviews.index');
         Route::post('reviews/{review}/reply', [ReviewController::class, 'reply'])->name('reviews.reply');

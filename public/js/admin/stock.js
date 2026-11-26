@@ -35,7 +35,7 @@
             if (state === 'idle') return;
             openAdjust(row, state === 'restock' ? '' : rowQty(row));
         });
-        $('[data-history-open]', row).addEventListener('click', () => openHistory(row));
+        $('[data-history-open]', row)?.addEventListener('click', () => openHistory(row));
         refreshButton(row);
     });
 

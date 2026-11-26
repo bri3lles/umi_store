@@ -215,3 +215,5 @@
   transform: scale(1.1);
   opacity: 0.8;
 }
+/* Foto profil user yang login di ikon akun */
+.nav-avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }

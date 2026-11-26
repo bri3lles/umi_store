@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Order;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
@@ -12,7 +13,7 @@ class UserController extends Controller
 {
     // Kunci role/status yang valid (label ditampilkan lewat lang/en|id/users.php
     // supaya otomatis mengikuti bahasa yang sedang aktif — lihat method lookups()).
-    private const ROLE_KEYS = ['owner', 'admin', 'customer'];
+    private const ROLE_KEYS = ['admin', 'customer'];
     private const STATUS_KEYS = ['active', 'inactive'];
 
     /**
@@ -29,7 +30,6 @@ class UserController extends Controller
                 });
             })
             ->when($request->filled('role'), fn ($query) => $query->where('role', $request->role))
-            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->status))
             ->latest()
             ->paginate(5)
             ->withQueryString();
@@ -42,7 +42,9 @@ class UserController extends Controller
      */
     public function show(User $user): View
     {
-        return view('admin.users.show', $this->lookups() + compact('user'));
+        $ordersCount = Order::where('user_id', $user->id)->count();
+
+        return view('admin.users.show', $this->lookups() + compact('user', 'ordersCount'));
     }
 
     /**
@@ -71,11 +73,36 @@ class UserController extends Controller
                 ->with('error', 'Anda tidak bisa menghapus akun Anda sendiri.');
         }
 
+        // Pesanan ikut terhapus bila user dihapus (cascade) dan itu merusak laporan penjualan,
+        // jadi user yang sudah pernah memesan hanya boleh dinonaktifkan.
+        if (Order::where('user_id', $user->id)->exists()) {
+            return redirect()
+                ->route('admin.users.show', $user)
+                ->with('error', 'User ini sudah memiliki riwayat pesanan, jadi tidak bisa dihapus. Nonaktifkan saja akunnya.');
+        }
+
         $user->delete();
 
         return redirect()
             ->route('admin.users.index')
             ->with('success', __('users.delete_modal.success'));
+    }
+
+    /**
+     * Blokir / aktifkan kembali akun. User nonaktif tidak bisa login (dicek di route login).
+     */
+    public function updateStatus(User $user): RedirectResponse
+    {
+        if ($user->id === auth()->id()) {
+            return back()->with('error', 'Anda tidak bisa menonaktifkan akun Anda sendiri.');
+        }
+
+        $newStatus = ($user->status ?: 'active') === 'active' ? 'inactive' : 'active';
+        $user->update(['status' => $newStatus]);
+
+        return back()->with('success', $newStatus === 'inactive'
+            ? "Akun {$user->name} dinonaktifkan dan tidak bisa login."
+            : "Akun {$user->name} diaktifkan kembali.");
     }
 
     /**

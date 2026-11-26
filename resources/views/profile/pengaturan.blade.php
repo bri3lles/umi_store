@@ -5,15 +5,18 @@
 @php
     $profileUser = $user ?? auth()->user();
 
-    $nama = $profileUser->nama ?? 'Reva';
-    $email = $profileUser->email ?? 'siti.rahmawati@email.com';
-    $telepon = $profileUser->telepon ?? '0812-3456-7890';
-    $username = $profileUser->username ?? 'reva.aulia';
-    $tanggalLahir = $profileUser->tanggal_lahir ?? '2005-05-12';
-    $jenisKelamin = $profileUser->jenis_kelamin ?? 'Perempuan';
+    // Kolom di tabel users: name, email, phone, address (+ address_phone/note, foto_profil, dll).
+    $nama = $profileUser->name;
+    $email = $profileUser->email;
+    $telepon = $profileUser->phone;
+    $jenisKelamin = $profileUser->jenis_kelamin ?? '';
 
-    $foto = $profileUser->foto_profil
-        ?? 'https://i.pinimg.com/1200x/6b/ff/7a/6bff7ab751622668e3ef078064de7cfe.jpg';
+    $hasAddress = $profileUser->hasAddress();
+    $alamat = $profileUser->shippingAddress();
+
+    $foto = $profileUser->photoUrl();
+    $fotoDefault = \App\Models\User::DEFAULT_PHOTO;
+    $tanggalLahir = optional($profileUser->tanggal_lahir)->format('Y-m-d') ?? '';
 @endphp
 
 @push('styles')
@@ -35,14 +38,12 @@
 <div class="settings-page">
 
 
-    {{-- PAGE HEADER --}}
-        <div class="setting-heading">
-        <div>
-            <h1>Pengaturan Profil</h1>
-            <p>Kelola data identitas personal, preferensi komunikasi belanja, dan proteksi akun Umi Store Anda.</p>
+    @if (session('success'))
+        <div class="settings-alert settings-alert-success" role="status">
+            <span class="material-symbols-outlined">check_circle</span>
+            <span>{{ session('success') }}</span>
         </div>
-    </div>
-
+    @endif
 
     {{-- CONTENT GRID --}}
     <div class="settings-grid">
@@ -79,6 +80,7 @@
                     <img
                         id="profilePreview"
                         src="{{ $foto }}"
+                        data-default-photo="{{ $fotoDefault }}"
                         alt="Foto profil"
                     >
 
@@ -90,9 +92,13 @@
                     <input
                         type="file"
                         id="profilePhotoInput"
+                        name="photo"
+                        form="profileForm"
                         accept="image/jpeg,image/png,image/webp"
                         hidden
                     >
+
+                    <input type="hidden" name="remove_photo" id="removePhotoInput" value="0" form="profileForm">
 
                     <div class="photo-buttons">
 
@@ -118,14 +124,26 @@
                     <p>
                         Format JPG, PNG atau WEBP maks. 2.0 MB.
                         Disarankan resolusi 1:1 persegi.
+                        Klik "Simpan Perubahan" untuk menerapkan foto.
                     </p>
+
+                    @error('photo')
+                        <small class="field-error">{{ $message }}</small>
+                    @enderror
 
                 </div>
 
             </div>
 
 
-            <form class="settings-form" data-profile-form>
+            <form
+                class="settings-form"
+                id="profileForm"
+                data-profile-form
+                method="POST"
+                action="{{ route('profile.update') }}"
+                enctype="multipart/form-data"
+            >
 
                 @csrf
 
@@ -139,38 +157,16 @@
                     <input
                         type="text"
                         id="nama"
-                        name="nama"
-                        value="{{ $nama }}"
+                        name="name"
+                        value="{{ old('name', $nama) }}"
                         placeholder="Masukkan nama lengkap"
+                        maxlength="255"
+                        required
                     >
 
-                </div>
-
-
-                {{-- USERNAME --}}
-                <div class="form-group">
-
-                    <label for="username">
-                        Username Publik
-                    </label>
-
-                    <div class="input-with-prefix">
-
-                        <span>@</span>
-
-                        <input
-                            type="text"
-                            id="username"
-                            name="username"
-                            value="{{ $username }}"
-                            placeholder="username"
-                        >
-
-                    </div>
-
-                    <small>
-                        Username digunakan untuk identitas publik Anda.
-                    </small>
+                    @error('name')
+                        <small class="field-error">{{ $message }}</small>
+                    @enderror
 
                 </div>
 
@@ -186,8 +182,12 @@
                         type="date"
                         id="tanggal_lahir"
                         name="tanggal_lahir"
-                        value="{{ $tanggalLahir }}"
+                        value="{{ old('tanggal_lahir', $tanggalLahir) }}"
                     >
+
+                    @error('tanggal_lahir')
+                        <small class="field-error">{{ $message }}</small>
+                    @enderror
 
                 </div>
 
@@ -206,7 +206,7 @@
                                 type="radio"
                                 name="jenis_kelamin"
                                 value="Laki-laki"
-                                {{ $jenisKelamin === 'Laki-laki' ? 'checked' : '' }}
+                                {{ old('jenis_kelamin', $jenisKelamin) === 'Laki-laki' ? 'checked' : '' }}
                             >
                             <span>Laki-laki</span>
                         </label>
@@ -216,7 +216,7 @@
                                 type="radio"
                                 name="jenis_kelamin"
                                 value="Perempuan"
-                                {{ $jenisKelamin === 'Perempuan' ? 'checked' : '' }}
+                                {{ old('jenis_kelamin', $jenisKelamin) === 'Perempuan' ? 'checked' : '' }}
                             >
                             <span>Perempuan</span>
                         </label>
@@ -269,7 +269,7 @@
 
                         </div>
 
-                        <p>{{ $telepon }}</p>
+                        <p>{{ $telepon ?: 'Belum diisi' }}</p>
 
                     </div>
 
@@ -300,7 +300,7 @@
                     </div>
 
                     <button
-                        type="button"
+                        type="submit"
                         class="btn-primary"
                         data-save-profile
                     >
@@ -404,54 +404,77 @@
                 </div>
 
 
-                <div class="address-box">
+                @if ($hasAddress)
 
-                    <div class="address-top">
+                    <div class="address-box">
+
+                        <div class="address-top">
+
+                            <button
+                                type="button"
+                                class="address-edit-btn"
+                                data-open-address-modal
+                            >
+                                <span class="material-symbols-outlined">
+                                    edit
+                                </span>
+                                Ubah Alamat
+                            </button>
+
+                        </div>
+
+
+                        <div class="address-user">
+
+                            <strong>{{ $alamat['name'] }}</strong>
+
+                            @if ($alamat['phone'])
+                                <span>{{ $alamat['phone'] }}</span>
+                            @endif
+
+                        </div>
+
+
+                        <p class="address-text">{{ $alamat['address'] }}</p>
+
+
+                        @if ($alamat['note'])
+                            <div class="courier-note">
+
+                                <span class="material-symbols-outlined">
+                                    local_shipping
+                                </span>
+
+                                <span>
+                                    Catatan kurir: {{ $alamat['note'] }}
+                                </span>
+
+                            </div>
+                        @endif
+
+                    </div>
+
+                @else
+
+                    {{-- Belum ada alamat: tidak ada yang ditampilkan, hanya ajakan mengisi --}}
+                    <div class="address-empty">
+
+                        <p>Belum ada alamat pengiriman.</p>
 
                         <button
                             type="button"
-                            class="address-edit-btn"
+                            class="address-add-btn"
                             data-open-address-modal
                         >
                             <span class="material-symbols-outlined">
-                                edit
+                                add_location_alt
                             </span>
-                            Ubah Alamat
+                            Tambah Alamat
                         </button>
 
                     </div>
 
-
-                    <div class="address-user">
-
-                        <strong>Reva</strong>
-
-                        <span>0812-3456-7890</span>
-
-                    </div>
-
-
-                    <p class="address-text">
-                        Jl. Contoh No. 123, RT 02/RW 04,
-                        Kelurahan Lowokwaru, Kecamatan Lowokwaru,
-                        Kota Malang, Jawa Timur 65141
-                    </p>
-
-
-                    <div class="courier-note">
-
-                        <span class="material-symbols-outlined">
-                            local_shipping
-                        </span>
-
-                        <span>
-                            Catatan kurir: Rumah pagar putih,
-                            dekat minimarket.
-                        </span>
-
-                    </div>
-
-                </div>
+                @endif
 
             </section>
 
@@ -467,9 +490,9 @@
 {{-- MODAL UBAH ALAMAT --}}
 {{-- ============================================================= --}}
 <div
-    class="address-modal-overlay"
+    class="address-modal-overlay {{ $errors->hasAny(['address_phone', 'address', 'address_note', 'destination_id', 'destination_label']) ? 'is-open' : '' }}"
     id="addressModal"
-    aria-hidden="true"
+    aria-hidden="{{ $errors->hasAny(['address_phone', 'address', 'address_note', 'destination_id', 'destination_label']) ? 'false' : 'true' }}"
 >
 
     <div
@@ -483,7 +506,7 @@
 
             <div>
                 <h3 id="addressModalTitle">
-                    Ubah Alamat Pengiriman
+                    {{ $hasAddress ? 'Ubah Alamat Pengiriman' : 'Tambah Alamat Pengiriman' }}
                 </h3>
 
                 <p>
@@ -494,164 +517,86 @@
         </div>
 
 
-        <form class="address-form" data-address-form>
+        {{-- Form alamat pengiriman (PUT pengaturan.alamat.update) --}}
+<form id="form-pengaturan-alamat"
+      method="POST"
+      action="{{ route('pengaturan.alamat.update') }}"
+      data-destination-search-url="{{ route('ongkir.tujuan') }}">
+    @csrf
+    @method('PUT')
 
-            <div class="modal-body">
+    @if ($errors->hasAny(['address_phone', 'address', 'address_note', 'destination_id', 'destination_label']))
+        <div class="alert alert-danger small py-2">
+            <ul class="mb-0 ps-3">
+                @foreach ($errors->only(['address_phone', 'address', 'address_note', 'destination_id', 'destination_label']) as $message)
+                    <li>{{ $message }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
+    <div class="mb-3">
+        <label for="address_phone" class="form-label">No. HP Penerima</label>
+        <input type="text"
+               id="address_phone"
+               name="address_phone"
+               class="form-control"
+               value="{{ old('address_phone', $user->address_phone) }}">
+    </div>
 
-                <div class="form-row">
+    <div class="mb-3 position-relative">
+        <label for="kecamatan-search" class="form-label">Kecamatan / Kota Tujuan</label>
+        <input type="text"
+               id="kecamatan-search"
+               class="form-control"
+               autocomplete="off"
+               placeholder="Ketik minimal 3 huruf nama kecamatan atau kota..."
+               value="{{ old('destination_label', $user->destination_label) }}">
 
-                    <div class="form-group">
+        {{-- Nilai yang dikirim ke backend & disimpan ke tabel users --}}
+        <input type="hidden"
+               id="destination_id"
+               name="destination_id"
+               value="{{ old('destination_id', $user->destination_id) }}">
 
-                        <label for="address_name">
-                            Nama Penerima
-                        </label>
+        <input type="hidden"
+               id="destination_label"
+               name="destination_label"
+               value="{{ old('destination_label', $user->destination_label) }}">
 
-                        <input
-                            type="text"
-                            id="address_name"
-                            value="Siti Rahmawati"
-                            placeholder="Nama penerima"
-                        >
+        <small id="kecamatan-status" class="text-muted d-block mt-1">
+            @if ($user->destination_id && $user->destination_label)
+                Terpilih: {{ $user->destination_label }} (ID: {{ $user->destination_id }})
+            @else
+                Belum ada kecamatan terpilih. Ongkir memerlukan kecamatan yang valid.
+            @endif
+        </small>
 
-                    </div>
+        {{-- Daftar hasil pencarian (samakan struktur/class dengan diantar.js jika perlu) --}}
+        <div id="kecamatan-results"
+             class="list-group position-absolute w-100 shadow-sm bg-white"
+             style="z-index: 1050; display: none; max-height: 240px; overflow-y: auto;"></div>
+    </div>
 
-                    <div class="form-group">
+    <div class="mb-3">
+        <label for="address" class="form-label">Alamat Lengkap (Jalan, No. Rumah, RT/RW)</label>
+        <textarea id="address"
+                  name="address"
+                  rows="3"
+                  class="form-control">{{ old('address', $user->address) }}</textarea>
+    </div>
 
-                        <label for="address_phone">
-                            Nomor Telepon
-                        </label>
+    <div class="mb-3">
+        <label for="address_note" class="form-label">Catatan Alamat (Opsional)</label>
+        <input type="text"
+               id="address_note"
+               name="address_note"
+               class="form-control"
+               value="{{ old('address_note', $user->address_note) }}">
+    </div>
 
-                        <input
-                            type="text"
-                            id="address_phone"
-                            value="0812-3456-7890"
-                            placeholder="Nomor telepon"
-                        >
-
-                    </div>
-
-                </div>
-
-
-                <div class="form-row">
-
-                    <div class="form-group">
-
-                        <label for="province">
-                            Provinsi
-                        </label>
-
-                        <select id="province">
-                            <option>Jawa Timur</option>
-                            <option>Jawa Tengah</option>
-                            <option>Jawa Barat</option>
-                            <option>DKI Jakarta</option>
-                        </select>
-
-                    </div>
-
-                    <div class="form-group">
-
-                        <label for="city">
-                            Kota / Kabupaten
-                        </label>
-
-                        <select id="city">
-                            <option>Kota Malang</option>
-                            <option>Kabupaten Malang</option>
-                            <option>Kota Batu</option>
-                        </select>
-
-                    </div>
-
-                </div>
-
-
-                <div class="form-row">
-
-                    <div class="form-group">
-
-                        <label for="district">
-                            Kecamatan
-                        </label>
-
-                        <input
-                            type="text"
-                            id="district"
-                            value="Lowokwaru"
-                            placeholder="Kecamatan"
-                        >
-
-                    </div>
-
-                    <div class="form-group">
-
-                        <label for="postcode">
-                            Kode Pos
-                        </label>
-
-                        <input
-                            type="text"
-                            id="postcode"
-                            value="65141"
-                            placeholder="Kode pos"
-                        >
-
-                    </div>
-
-                </div>
-
-
-                <div class="form-group">
-
-                    <label for="full_address">
-                        Alamat Lengkap
-                    </label>
-
-                    <textarea
-                        id="full_address"
-                        rows="4"
-                        placeholder="Nama jalan, nomor rumah, RT/RW, kelurahan..."
-                    >Jl. Contoh No. 123, RT 02/RW 04, Kelurahan Lowokwaru</textarea>
-
-                </div>
-
-
-                <div class="form-group">
-
-                    <label for="courier_note">
-                        Catatan untuk Kurir
-                    </label>
-
-                    <textarea
-                        id="courier_note"
-                        rows="3"
-                        placeholder="Contoh: Rumah pagar putih, dekat minimarket."
-                    >Rumah pagar putih, dekat minimarket.</textarea>
-
-                </div>
-
-            </div>
-
-
-            <div class="modal-footer">
-
-                <button
-                    type="button"
-                    class="btn-modal-cancel"
-                    data-close-address-modal
-                >
-                    Batal
-                </button>
-
-                <button type="submit" class="account-modal-save-btn">
-    Simpan Perubahan
-</button>
-
-            </div>
-
-        </form>
+    <button type="submit" class="btn btn-primary">Simpan Alamat</button>
+</form>
 
     </div>
 
@@ -662,9 +607,9 @@
 {{-- ============================================================= --}}
 
 <div
-    class="account-modal-overlay"
+    class="account-modal-overlay {{ $errors->password->any() ? 'is-open' : '' }}"
     id="passwordModal"
-    aria-hidden="true"
+    aria-hidden="{{ $errors->password->any() ? 'false' : 'true' }}"
 >
     <div
         class="account-modal"
@@ -691,6 +636,8 @@
         <form
             class="account-modal-form"
             data-password-form
+            method="POST"
+            action="{{ route('profile.password.update') }}"
         >
 
             @csrf
@@ -711,6 +658,8 @@
         id="modal_current_password"
         name="current_password"
         placeholder="Masukkan kata sandi saat ini"
+        autocomplete="current-password"
+        required
     >
 
     <button
@@ -742,6 +691,9 @@
         id="modal_new_password"
         name="new_password"
         placeholder="Masukkan kata sandi baru"
+        autocomplete="new-password"
+        minlength="8"
+        required
     >
 
     <button
@@ -777,6 +729,8 @@
         id="modal_password_confirmation"
         name="password_confirmation"
         placeholder="Ulangi kata sandi baru"
+        autocomplete="new-password"
+        required
     >
 
     <button
@@ -793,6 +747,12 @@
 
                 </div>
 
+
+                @foreach (['current_password', 'new_password', 'password_confirmation'] as $f)
+                    @if ($errors->password->has($f))
+                        <small class="field-error">{{ $errors->password->first($f) }}</small>
+                    @endif
+                @endforeach
 
                 <div class="password-modal-note">
                     <span class="material-symbols-outlined">
@@ -834,9 +794,9 @@
 {{-- ============================================================= --}}
 
 <div
-    class="account-modal-overlay"
+    class="account-modal-overlay {{ $errors->email->any() ? 'is-open' : '' }}"
     id="emailModal"
-    aria-hidden="true"
+    aria-hidden="{{ $errors->email->any() ? 'false' : 'true' }}"
 >
     <div
         class="account-modal"
@@ -860,7 +820,9 @@
         </div>
 
 
-        <form class="account-modal-form">
+        <form class="account-modal-form" method="POST" action="{{ route('profile.email.update') }}">
+
+            @csrf
 
             <div class="account-modal-body">
 
@@ -889,11 +851,13 @@
                         type="email"
                         id="new_email"
                         name="new_email"
+                        value="{{ old('new_email') }}"
                         placeholder="Masukkan email baru"
+                        required
                     >
 
                     <small>
-                        Pastikan email baru masih aktif dan dapat menerima pesan verifikasi.
+                        Pastikan email baru masih aktif. Email ini dipakai untuk login.
                     </small>
 
                 </div>
@@ -910,7 +874,10 @@
                         <input
                             type="password"
                             id="email_password"
+                            name="email_password"
                             placeholder="Masukkan kata sandi untuk konfirmasi"
+                            autocomplete="current-password"
+                            required
                         >
 
                         <button
@@ -928,13 +895,19 @@
                 </div>
 
 
+                @foreach (['new_email', 'email_password'] as $f)
+                    @if ($errors->email->has($f))
+                        <small class="field-error">{{ $errors->email->first($f) }}</small>
+                    @endif
+                @endforeach
+
                 <div class="account-modal-note">
                     <span class="material-symbols-outlined">
                         mail
                     </span>
 
                     <span>
-                        Setelah email diubah, verifikasi akan dikirim ke email baru.
+                        Setelah email diubah, gunakan email baru untuk login berikutnya.
                     </span>
                 </div>
 
@@ -966,9 +939,9 @@
 {{-- ============================================================= --}}
 
 <div
-    class="account-modal-overlay"
+    class="account-modal-overlay {{ $errors->phone->any() ? 'is-open' : '' }}"
     id="phoneModal"
-    aria-hidden="true"
+    aria-hidden="{{ $errors->phone->any() ? 'false' : 'true' }}"
 >
     <div
         class="account-modal"
@@ -992,7 +965,9 @@
         </div>
 
 
-        <form class="account-modal-form">
+        <form class="account-modal-form" method="POST" action="{{ route('profile.phone.update') }}">
+
+            @csrf
 
             <div class="account-modal-body">
 
@@ -1005,6 +980,7 @@
                     <input
                         type="text"
                         value="{{ $telepon }}"
+                        placeholder="Belum diisi"
                         disabled
                     >
 
@@ -1021,15 +997,22 @@
                         type="tel"
                         id="new_phone"
                         name="new_phone"
+                        value="{{ old('new_phone') }}"
                         placeholder="Contoh: 081234567890"
+                        maxlength="20"
+                        required
                     >
 
                     <small>
-                        Gunakan nomor telepon yang aktif dan dapat menerima kode verifikasi.
+                        Gunakan nomor telepon yang aktif.
                     </small>
 
                 </div>
 
+
+                @if ($errors->phone->has('new_phone'))
+                    <small class="field-error">{{ $errors->phone->first('new_phone') }}</small>
+                @endif
 
                 <div class="account-modal-note">
                     <span class="material-symbols-outlined">
@@ -1037,7 +1020,7 @@
                     </span>
 
                     <span>
-                        Kode verifikasi akan dikirim ke nomor telepon baru.
+                        Nomor ini juga dipakai sebagai kontak saat pesanan diproses.
                     </span>
                 </div>
 

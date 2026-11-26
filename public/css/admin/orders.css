@@ -1,33 +1,52 @@
 /* ===== Manajemen Pesanan ===== */
 .status--new { background: #FEF0C7; color: #B54708; }
-.card .toolbar--fill { margin-bottom: 0; border-bottom: 1px solid var(--admin-border); }
-.toolbar--fill .select-wrap .select { min-width: 190px; background: #F1F2FC; }
-.toolbar--fill .search-field { flex: 1 1 280px; max-width: 420px; }
-.toolbar--fill .btn--icon { width: 44px; padding: 0; margin-left: auto; }
 
-.tabs.tabs--pill { flex-wrap: nowrap; overflow-x: auto; -ms-overflow-style: none; scrollbar-width: none; }
-.tabs.tabs--pill::-webkit-scrollbar { display: none; }
-.tabs.tabs--pill a { padding: 9px 16px; color: var(--admin-muted); flex: 0 0 auto; }
-.tabs.tabs--pill a:hover { color: var(--admin-text); }
-.tabs.tabs--pill a.is-active { background: var(--admin-primary); color: #fff; box-shadow: none; }
-.tabs.tabs--pill .count { background: #EEF0FB; color: #1D4ED8; }
-.tabs.tabs--pill a.is-active .count { background: rgba(255, 255, 255, .2); color: #fff; }
+/* Tab status: baris sendiri */
+.order-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.order-tabs a { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: #fff; box-shadow: var(--admin-shadow); color: var(--admin-muted); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.order-tabs a:hover { color: var(--admin-text); }
+.order-tabs a.is-active { background: var(--admin-primary); color: #fff; font-weight: 600; }
+.order-tabs .count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #EEF0FB; color: #1D4ED8; font-size: 11px; font-weight: 600; text-align: center; }
+.order-tabs a.is-active .count { background: rgba(255, 255, 255, .22); color: #fff; }
 
-.order-table { min-width: 1120px; }
-.order-table td { padding-block: 16px; vertical-align: middle; }
-.order-table .order-no--link { display: block; font-size: 16px; }
-.order-table .cell-sub { margin-top: 2px; line-height: 1.4; }
-.loc { max-width: 190px; }
-.prod-mini { display: flex; align-items: center; gap: 10px; }
-.prod-mini b { display: block; max-width: 140px; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+/* Filter: satu baris rapi, turun ke bawah di layar kecil */
+.order-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+.order-filters .search-field { flex: 1 1 260px; max-width: none; min-width: 200px; }
+.order-filters .input, .order-filters .select { height: 40px; border-color: transparent; background: #fff; box-shadow: var(--admin-shadow); }
+.order-filters .select { flex: 0 0 170px; width: 170px; min-width: 0; font-weight: 500; }
+.order-filters .btn { height: 40px; flex: 0 0 auto; white-space: nowrap; }
+.order-filters .btn--soft { background: #fff; box-shadow: var(--admin-shadow); }
+
+/* Tabel: rata kiri, kolom berukuran tetap supaya tidak saling menumpuk */
+.order-table { min-width: 1020px; table-layout: fixed; }
+.order-table th { padding: 12px 14px; background: #F1F2FC; border-bottom: 0; color: #475467; font-size: 11px; letter-spacing: .04em; text-align: left; text-transform: uppercase; }
+.order-table td { padding: 14px; vertical-align: top; text-align: left; }
+.order-table .order-no { display: block; color: var(--admin-primary); font-size: 13px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.order-table .cell-sub { margin-top: 3px; line-height: 1.4; }
+.order-table .buyer { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.order-table .loc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: none; }
+.prod-mini { display: flex; align-items: flex-start; justify-content: flex-start; gap: 10px; }
+.prod-mini > div { min-width: 0; text-align: left; }
+.prod-mini b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: none; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 1.35; white-space: normal; }
 .method-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 10px; border-radius: 8px; background: #EEF0FB; color: #344054; font-size: 11px; font-weight: 500; }
 .verified { color: #12B76A; }
-.courier { display: block; font-size: 14px; font-weight: 600; }
-.resi-no { display: block; margin-top: 2px; color: var(--admin-muted); font-size: 12px; letter-spacing: .02em; }
+.courier { display: block; font-size: 13px; font-weight: 600; }
+.resi-no { display: block; margin-top: 3px; color: var(--admin-muted); font-size: 12px; letter-spacing: .02em; overflow-wrap: anywhere; }
 .resi-chip { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 6px; background: #FEF0C7; color: #B54708; font-size: 11px; font-weight: 600; }
-.order-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.order-table .status { max-width: 100%; white-space: normal; }
+
+/* Aksi: tombol utama menumpuk rapi, ikon kecil di barisnya sendiri */
+.order-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.order-actions .btn { justify-content: center; width: 100%; white-space: nowrap; }
+.order-actions .btn--soft { height: 34px; }
+.order-actions__more { display: flex; gap: 6px; }
+.order-hint { color: var(--admin-muted); font-size: 12px; line-height: 1.4; }
 .icon-btn--soft { background: #EEF0FB; color: var(--admin-muted); }
 .icon-btn--soft:hover { background: #E0E7FF; color: var(--admin-primary); }
+
+.resi-input { display: flex; gap: 8px; }
+.resi-input .input { flex: 1 1 auto; min-width: 0; }
+.resi-input .btn { flex: 0 0 auto; width: auto; white-space: nowrap; }
 
 /* Modal detail */
 .od-head { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
@@ -57,6 +76,7 @@
     .od-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 639px) {
-    .toolbar--fill .btn--icon { margin-left: 0; }
-    .toolbar--fill .select-wrap, .toolbar--fill .select-wrap .select { width: 100%; }
+    .order-filters .search-field { flex: 1 1 100%; }
+    .order-filters .select { flex: 1 1 140px; width: auto; }
+    .resi-input { flex-direction: column; }
 }

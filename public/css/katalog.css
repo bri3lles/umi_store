@@ -216,3 +216,68 @@
   border-color: var(--color-primary);
   box-shadow: 0px 4px 12px rgba(0, 45, 114, 0.15);
 }
+
+/* ---- Pill kategori sebagai link, pagination, dan state kosong (katalog dari database) ---- */
+a.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pagination-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 40px;
+}
+
+.page-btn {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #475569;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+a.page-btn:hover {
+  border-color: var(--color-primary, #002D72);
+  color: var(--color-primary, #002D72);
+}
+
+.page-btn.active {
+  background: var(--color-primary, #002D72);
+  border-color: var(--color-primary, #002D72);
+  color: #ffffff;
+}
+
+.page-btn.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.katalog-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 60px 20px;
+  color: #64748b;
+}
+
+.katalog-empty i {
+  font-size: 34px;
+  margin-bottom: 12px;
+}
+
+.katalog-empty h3 {
+  margin-bottom: 6px;
+  color: #002D72;
+}

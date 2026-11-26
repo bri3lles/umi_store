@@ -1,6 +1,6 @@
 .admin-header {
     position: sticky; top: 0; z-index: 30;
-    height: var(--admin-header-h); padding: 0 32px;
+    height: var(--admin-header-h); padding: 0 24px;
     display: flex; align-items: center; gap: 16px;
     background: #fff; border-bottom: 1px solid var(--admin-border);
 }
@@ -57,7 +57,7 @@
     background: transparent; text-align: left; cursor: pointer;
 }
 .admin-profile__btn:hover { background: var(--admin-bg); }
-.admin-profile__name { display: block; font-size: 14px; font-weight: 600; line-height: 1.25; }
+.admin-profile__name { display: block; font-size: 13px; font-weight: 600; line-height: 1.25; }
 .admin-profile__role { display: block; font-size: 12px; color: var(--admin-muted); line-height: 1.25; }
 .admin-profile__btn > svg { color: var(--admin-muted); transition: transform .2s; }
 .is-open > .admin-profile__btn > svg { transform: rotate(180deg); }

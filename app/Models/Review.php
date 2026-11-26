@@ -1,4 +1,39 @@
 <?php
+
 namespace App\Models;
+
 use Illuminate\Database\Eloquent\Model;
-class Review extends Model { protected $fillable=['user_id','product_id','order_id','rating','comment','visible']; public function user(){return $this->belongsTo(User::class);} }
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class Review extends Model
+{
+    protected $fillable = [
+        'user_id', 'product_id', 'order_id', 'rating', 'comment', 'visible',
+        'admin_reply', 'replied_at', 'reported', 'photos',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'visible' => 'boolean',
+            'reported' => 'boolean',
+            'photos' => 'array',
+            'replied_at' => 'datetime',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
+}

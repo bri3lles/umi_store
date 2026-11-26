@@ -50,11 +50,25 @@
     </div>
   </div>
       <a href="{{ route('keranjang') }}"><img src="{{ asset('images/kranjang.png') }}" alt="Keranjang" class="nav-icon-img"></a>
-      <a href="{{ auth()->check() ? route('profile.pengaturan') : route('login') }}"><img src="{{ asset('images/user.png') }}" alt="Akun" class="nav-icon-img"></a>
+      @auth
+        <a href="{{ route('profile.pengaturan') }}" class="nav-avatar-link" title="{{ auth()->user()->name }}"><img src="{{ auth()->user()->photoUrl() }}" alt="Akun" class="nav-icon-img nav-avatar"></a>
+      @else
+        <a href="{{ route('login') }}"><img src="{{ asset('images/user.png') }}" alt="Akun" class="nav-icon-img"></a>
+      @endauth
     </div>
   </div>
 </nav>
 
+<script>
+  // Data akun untuk JS halaman: login/belum, dan slug produk yang ada di wishlist akun ini.
+  window.umiAuth = {
+    loggedIn: @json(auth()->check()),
+    id: @json(auth()->id()),
+    loginUrl: @json(route('login')),
+    csrf: @json(csrf_token()),
+    wishlist: @json(auth()->check() ? \App\Models\Wishlist::where('user_id', auth()->id())->with('product:id,slug')->get()->pluck('product.slug')->filter()->values() : [])
+  };
+</script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
 

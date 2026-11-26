@@ -26,24 +26,39 @@
             <div class="return-order-info">
                 <div>
                     <span>Nomor Pesanan</span>
-                    <strong>#ORD-95110</strong>
+                    <strong>#{{ $order->order_number }}</strong>
                 </div>
 
                 <div class="return-info-divider"></div>
 
                 <div>
                     <span>Waktu Diterima</span>
-                    <strong>18 Okt 2024, 16:40 WIB</strong>
+                    <strong>{{ \App\Support\OrderView::tgl($receivedAt) }}</strong>
                 </div>
 
                 <div class="return-info-divider"></div>
 
                 <div class="return-deadline">
                     <i class="fa-regular fa-clock"></i>
-                    Batas pengajuan maksimal 3 hari setelah pesanan diterima
+                    Batas pengajuan sampai {{ \App\Support\OrderView::tgl($deadline) }}
                 </div>
             </div>
         </div>
+
+        @if ($errors->any())
+            <div class="return-alert" role="alert">
+                <i class="fa-solid fa-circle-exclamation"></i>
+                <div>
+                    @foreach ($errors->all() as $error)
+                        <p>{{ $error }}</p>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        <form method="POST" action="{{ route('retur.store') }}" enctype="multipart/form-data" id="return-form" novalidate>
+        @csrf
+        <input type="hidden" name="order" value="{{ $order->order_number }}">
 
         <div class="return-layout">
 
@@ -59,18 +74,28 @@
                     </div>
 
                     <div class="return-products">
-                        <div class="return-product" data-price="420000" data-name="Gamis Rayon Viscose Bohemia Olive">
-                            <img src="https://www.gstatic.com/labs-code/stitch/stitch-placeholder-300x300.svg" alt="Gamis Rayon">
-                            <div class="return-product-info">
-                                <span class="product-label">Gamis Modern</span>
-                                <h3>Gamis Rayon Viscose Bohemia Olive</h3>
-                                <p>Variant: XL . Warna: Olive Forest</p>
-                                <div class="return-product-bottom">
-                                    <span>Jumlah: 1x</span>
-                                    <strong>Rp 420.000</strong>
+                        @foreach ($items as $item)
+                            <label class="return-product return-product--pick" data-price="{{ $item->price }}" data-name="{{ $item->product_name }}" data-max="{{ $remaining[$item->id] }}">
+                                <input type="radio" name="order_item_id" value="{{ $item->id }}" @checked((int) old('order_item_id', $items->first()->id) === $item->id) data-product="{{ $item->product_id }}">
+                                <img src="{{ $item->product?->image_url ?? asset('polo.jpg') }}" alt="{{ $item->product_name }}">
+                                <div class="return-product-info">
+                                    @if ($item->product?->category)
+                                        <span class="product-label">{{ $item->product->category }}</span>
+                                    @endif
+                                    <h3>{{ $item->product_name }}</h3>
+                                    <p>{{ collect([$item->size ? 'Ukuran: ' . $item->size : null, $item->color ? 'Warna: ' . $item->color : null])->filter()->implode(' · ') ?: 'Tanpa varian' }}</p>
+                                    <div class="return-product-bottom">
+                                        <span>Dibeli: {{ $item->quantity }}x · bisa diretur: {{ $remaining[$item->id] }}x</span>
+                                        <strong>Rp {{ number_format($item->price, 0, ',', '.') }}</strong>
+                                    </div>
                                 </div>
-                            </div>
-                        </div>
+                            </label>
+                        @endforeach
+                    </div>
+
+                    <div class="form-group" style="margin-top:16px">
+                        <label for="return-qty">Jumlah yang diretur <span>*</span></label>
+                        <select id="return-qty" name="quantity"></select>
                     </div>
                 </section>
 
@@ -85,14 +110,11 @@
 
                     <div class="form-group">
                         <label for="return-reason">Kategori Alasan Retur <span>*</span></label>
-                        <select id="return-reason">
+                        <select id="return-reason" name="reason" required>
                             <option value="">Pilih alasan pengembalian</option>
-                            <option value="rusak">Barang rusak / jahitan cacat / sobek</option>
-                            <option value="ukuran">Salah ukuran / tidak sesuai size chart</option>
-                            <option value="deskripsi">Produk tidak sesuai deskripsi / foto</option>
-                            <option value="keliru">Salah kirim barang / warna keliru</option>
-                            <option value="kurang">Komponen atau aksesoris tidak lengkap</option>
-                            <option value="lainnya">Alasan lainnya</option>
+                            @foreach ($reasons as $key => $label)
+                                <option value="{{ $key }}" @selected(old('reason') === $key)>{{ $label }}</option>
+                            @endforeach
                         </select>
                     </div>
 
@@ -104,9 +126,10 @@
 
                         <textarea
                             id="return-description"
+                            name="description"
                             rows="5"
                             maxlength="500"
-                            placeholder="Jelaskan kendala produk..."></textarea>
+                            placeholder="Jelaskan kendala produk...">{{ old('description') }}</textarea>
 
                         <div class="textarea-counter">
                             <span>Jelaskan secara detail agar proses verifikasi lebih cepat.</span>
@@ -129,13 +152,14 @@
                             <input
                                 type="file"
                                 id="return-images"
+                                name="photos[]"
                                 accept="image/jpeg,image/png"
                                 multiple
                                 hidden>
 
                             <i class="fa-solid fa-cloud-arrow-up"></i>
                             <strong>Tambah Foto</strong>
-                            <span>JPG, PNG · Maks. 5MB</span>
+                            <span>JPG, PNG · Maks. 5MB · Maks. 5 foto</span>
                         </label>
                     </div>
 
@@ -152,36 +176,31 @@
                     <div class="return-card-title">
                         <div class="step-number">4</div>
                         <div>
-                            <h2>Informasi Pengembalian Dana</h2>
-                            <p>Informasi ini digunakan jika proses refund membutuhkan rekening tujuan.</p>
+                            <h2>Pengembalian Dana (Refund)</h2>
+                            <p>Barang dikembalikan ke toko, lalu dana dikembalikan ke rekening kamu setelah barang dicek.</p>
                         </div>
                     </div>
 
-                    <div class="form-grid">
+                    <input type="hidden" name="resolution" value="refund">
+
+                    <div id="refund-fields" class="form-grid" style="margin-top:16px">
                         <div class="form-group">
-                            <label for="bank-name">Nama Bank</label>
-                            <select id="bank-name">
-                                <option>BCA</option>
-                                <option>Bank Mandiri</option>
-                                <option>BNI</option>
-                                <option>BRI</option>
-                                <option>BSI</option>
-                                <option>CIMB Niaga</option>
+                            <label for="bank-name">Nama Bank <span>*</span></label>
+                            <select id="bank-name" name="bank_name">
+                                @foreach (['BCA', 'Bank Mandiri', 'BNI', 'BRI', 'BSI', 'CIMB Niaga', 'GoPay', 'ShopeePay', 'DANA', 'OVO'] as $bank)
+                                    <option @selected(old('bank_name') === $bank)>{{ $bank }}</option>
+                                @endforeach
                             </select>
                         </div>
 
                         <div class="form-group">
-                            <label for="account-number">Nomor Rekening</label>
-                            <input type="text" id="account-number" placeholder="Masukkan nomor rekening">
+                            <label for="account-number">Nomor Rekening / E-wallet <span>*</span></label>
+                            <input type="text" id="account-number" name="bank_account" inputmode="numeric" value="{{ old('bank_account') }}" placeholder="Hanya angka">
                         </div>
 
                         <div class="form-group full">
                             <label for="account-holder">Nama Pemilik Rekening</label>
-                            <input
-                                type="text"
-                                id="account-holder"
-                                value="{{ $user->nama ?? 'SITI RAHMAWATI' }}"
-                                readonly>
+                            <input type="text" id="account-holder" value="{{ auth()->user()?->name }}" readonly>
                         </div>
                     </div>
 
@@ -189,17 +208,16 @@
                         <label>Metode Pengiriman Barang Retur</label>
 
                         <div class="shipping-options">
-                            <label class="shipping-option active">
-                                <input type="radio" name="shipping_method" value="pickup" checked>
+                            <label class="shipping-option">
+                                <input type="radio" name="return_method" value="pickup" @checked(old('return_method', 'pickup') === 'pickup')>
                                 <div>
                                     <strong>Penjemputan Kurir</strong>
-                                    <span class="free-badge">GRATIS</span>
-                                    <p>Kurir akan menjemput paket setelah retur disetujui.</p>
+                                    <p>Kamu isi nomor resi setelah retur disetujui.</p>
                                 </div>
                             </label>
 
                             <label class="shipping-option">
-                                <input type="radio" name="shipping_method" value="dropoff">
+                                <input type="radio" name="return_method" value="dropoff" @checked(old('return_method') === 'dropoff')>
                                 <div>
                                     <strong>Drop-Off</strong>
                                     <p>Antar paket ke gerai ekspedisi.</p>
@@ -246,13 +264,13 @@
                     </div>
 
                     <label class="agreement">
-                        <input type="checkbox" id="agreement">
+                        <input type="checkbox" id="agreement" name="agreement" value="1">
                         <span>
                             Saya menyatakan bahwa data yang saya masukkan benar dan produk masih memenuhi ketentuan retur.
                         </span>
                     </label>
 
-                    <button type="button" id="btn-submit-return" class="btn-submit-return" disabled>
+                    <button type="submit" id="btn-submit-return" class="btn-submit-return" disabled>
                         <i class="fa-solid fa-paper-plane"></i>
                         Submit Pengajuan Retur
                     </button>
@@ -269,7 +287,7 @@
                     <div class="process-step">
                         <span>1</span>
                         <div>
-                            <strong>Peninjauan Tim QC</strong>
+                            <strong>Peninjauan Toko</strong>
                             <p>Admin memverifikasi pengajuan retur.</p>
                         </div>
                     </div>
@@ -277,27 +295,35 @@
                     <div class="process-step">
                         <span>2</span>
                         <div>
-                            <strong>Penjemputan Paket</strong>
-                            <p>Paket dijemput oleh kurir.</p>
+                            <strong>Kirim Barang</strong>
+                            <p>Setelah disetujui, kirim barang &amp; isi nomor resi.</p>
                         </div>
                     </div>
 
                     <div class="process-step">
                         <span>3</span>
                         <div>
-                            <strong>Pencairan Dana</strong>
-                            <p>Dana refund dikirim ke rekening.</p>
+                            <strong>Refund / Barang Pengganti</strong>
+                            <p>Diproses setelah barang dicek di toko.</p>
                         </div>
                     </div>
                 </section>
 
             </aside>
         </div>
+        </form>
     </div>
 </main>
 
 @endsection
 
+@php
+    $returnConfig = ['oldQty' => (int) old('quantity', 1)];
+@endphp
+
 @push('scripts')
+<script>
+    window.umiReturn = @json($returnConfig);
+</script>
 <script src="{{ asset('js/retur.js') }}"></script>
 @endpush

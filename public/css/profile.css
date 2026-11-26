@@ -123,7 +123,8 @@
 .profile-tabs {
     display: flex;
     align-items: center;
-    gap: 4px;
+    justify-content: center; /* tab di tengah */
+    gap: 56px;               /* jarak antar tab sama */
 }
 
 .profile-tab {
@@ -188,6 +189,11 @@
         font-size: 12px;
     }
 
+    .profile-tabs {
+        gap: 20px;
+    }
+}
+
 @media (max-width: 520px) {
 
     .profile-user {
@@ -205,5 +211,7 @@
 
     .profile-tabs {
         overflow-x: auto;
+        justify-content: space-around;
+        gap: 0;
     }
 }

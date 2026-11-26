@@ -1,2 +1,2 @@
-@props(['color' => '#94A3B8', 'size' => 56])
-<span {{ $attributes->merge(['class' => 'thumb']) }} style="--tone: {{ $color }}; --s: {{ $size }}px"><x-admin.icon name="shirt" :size="round($size * .42)" /></span>
+@props(['color' => '#94A3B8', 'size' => 56, 'src' => null])
+<span {{ $attributes->merge(['class' => 'thumb'.($src ? ' thumb--img' : '')]) }} style="--tone: {{ $color }}; --s: {{ $size }}px">@if ($src)<img src="{{ $src }}" alt="" loading="lazy">@else<x-admin.icon name="shirt" :size="round($size * .42)" />@endif</span>

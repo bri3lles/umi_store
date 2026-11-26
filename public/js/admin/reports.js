@@ -18,7 +18,7 @@
 
     function render() {
         const n = data.label.length;
-        const max = Math.max(...data.omzet);
+        const max = Math.max(...data.omzet, 1);
         const toXY = (arr) => arr.map((v, i) => [((i + 0.5) / n) * 100, 96 - (v / (max * 1.12)) * 88]);
         const omzetXY = toXY(data.omzet), labaXY = toXY(data.laba);
         const peak = data.omzet.indexOf(max);
@@ -27,11 +27,11 @@
         plot.innerHTML =
             `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                 <defs><linearGradient id="reportFill" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0" stop-color="#1D4ED8" stop-opacity=".16"/><stop offset="1" stop-color="#1D4ED8" stop-opacity="0"/>
+                    <stop offset="0" stop-color="#002D72" stop-opacity=".10"/><stop offset="1" stop-color="#002D72" stop-opacity="0"/>
                 </linearGradient></defs>
                 <path d="${area}" fill="url(#reportFill)"/>
-                <path d="${smooth(omzetXY)}" fill="none" stroke="#1D4ED8" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-                <path d="${smooth(labaXY)}" fill="none" stroke="#12B76A" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+                <path d="${smooth(omzetXY)}" fill="none" stroke="#002D72" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+                <path d="${smooth(labaXY)}" fill="none" stroke="#067647" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
             </svg>` +
             omzetXY.map(([x, y], i) => `<button type="button" class="chart__dot" data-i="${i}" style="left:${x}%;top:${y}%" aria-label="${data.label[i]}: ${rupiah(data.omzet[i])}"></button>`).join('') +
             '<div class="chart__tip" data-tip></div>';
@@ -58,5 +58,20 @@
     }
     render();
 
-    document.querySelector('[data-print]')?.addEventListener('click', () => window.print());
+    const zeroBtn = document.querySelector('[data-zero-toggle]');
+    zeroBtn?.addEventListener('click', () => {
+        const on = document.querySelector('.rk-table').classList.toggle('show-zero');
+        zeroBtn.setAttribute('aria-pressed', on);
+        zeroBtn.textContent = on ? 'Sembunyikan hari tanpa transaksi' : 'Tampilkan hari tanpa transaksi';
+    });
+
+    const bar = document.querySelector('[data-custom-bar]');
+    document.querySelectorAll('[data-custom-toggle]').forEach((b) => b.addEventListener('click', () => {
+        bar.classList.toggle('is-open');
+        if (bar.classList.contains('is-open')) bar.querySelector('input[name="from"]').focus();
+    }));
+    bar?.addEventListener('submit', (e) => {
+        const f = bar.elements.from, t = bar.elements.to;
+        if (f.value && t.value && f.value > t.value) [f.value, t.value] = [t.value, f.value];
+    });
 })();

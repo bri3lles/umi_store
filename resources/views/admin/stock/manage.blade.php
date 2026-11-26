@@ -2,92 +2,127 @@
 
 @section('title', 'Manajemen Stok')
 
+@push('styles')
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Red+Hat+Text:wght@500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset('css/admin/stock-page.css') }}">
+    <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
+@endpush
+
 @section('content')
     @php
-        $status = request('status');
-        $tabs = ['' => ['Semua', $counts['all']], 'low' => ['Stok Menipis', $counts['low']], 'out' => ['Stok Habis', $counts['out']]];
+        $status = (string) request('status');
+        $options = ['' => 'Semua (' . $counts['all'] . ')', 'ok' => 'Aman', 'low' => 'Stok Menipis', 'out' => 'Stok Habis'];
+
+        // Nomor halaman ringkas: 1 2 3 4 ... 13
+        $current = $items->currentPage();
+        $last = $items->lastPage();
+        $pages = collect([1, $last, $current - 1, $current, $current + 1])
+            ->merge($current <= 3 ? [2, 3, 4] : [])
+            ->merge($current >= $last - 2 ? [$last - 3, $last - 2, $last - 1] : [])
+            ->filter(fn ($p) => $p >= 1 && $p <= $last)
+            ->unique()->sort()->values();
     @endphp
 
-    <div class="page-head">
-        <div>
-            <h1 class="page-title">Manajemen &amp; Pembaruan Stok</h1>
-            <p class="page-subtitle">Pantau stok persediaan barang dan ubah jumlah stok dengan cepat tanpa ribet.</p>
-        </div>
-    </div>
+    <div class="sk">
+        <header>
+            <h1>Manajemen &amp; Pembaruan Stok</h1>
+            <p class="sk-muted">Pantau stok persediaan barang dan ubah jumlah stok dengan cepat tanpa ribet.</p>
+        </header>
 
-    @if ($errors->any())
-        <div class="alert alert--danger" role="alert">{{ $errors->first() }}</div>
-    @endif
+        @if ($errors->any())
+            <div class="alert alert--danger" role="alert">{{ $errors->first() }}</div>
+        @endif
 
-    <div class="card toolbar toolbar--fill stock-toolbar">
-        <form method="GET" action="{{ route('admin.stock.index') }}" class="search-field">
-            <x-admin.icon name="search" :size="18" />
-            <input type="search" name="q" class="input" value="{{ request('q') }}" placeholder="Cari produk atau variasi ukuran (S, M, L, XL)..." aria-label="Cari produk">
-            @if ($status)<input type="hidden" name="status" value="{{ $status }}">@endif
-        </form>
-        <div class="filter-status">
-            <span>Filter Status:</span>
-            <nav class="seg-tabs" aria-label="Filter status stok">
-                @foreach ($tabs as $key => [$label, $count])
-                    <a href="{{ route('admin.stock.index', array_filter(['status' => $key, 'q' => request('q')])) }}"
-                       class="{{ (string) $status === (string) $key ? 'is-active' : '' }}">{{ $label }} ({{ $count }})</a>
-                @endforeach
-            </nav>
-        </div>
-    </div>
+        <section class="sk-card" aria-label="Daftar stok produk dan variasi">
+            <form method="GET" action="{{ route('admin.stock.index') }}" class="sk-filter" role="search">
+                <label class="sk-search">
+                    <iconify-icon icon="material-symbols:search"></iconify-icon>
+                    <input type="search" name="q" value="{{ request('q') }}" placeholder="Cari produk atau variasi ukuran (S, M, L, XL)..." aria-label="Cari produk">
+                </label>
+                <select name="status" class="sk-select" aria-label="Filter status stok" data-autosubmit>
+                    @foreach ($options as $key => $label)
+                        <option value="{{ $key }}" @selected($status === (string) $key)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <a href="{{ route('admin.stock.index') }}" class="sk-reset">Reset Filter</a>
+            </form>
 
-    <div class="card card--clip">
-        <div class="table-wrap">
-            <table class="table table--soft stock-table">
-                <thead>
-                    <tr>
-                        <th>Foto</th>
-                        <th>Nama Produk &amp; Variasi</th>
-                        <th>Kategori</th>
-                        <th>Stok Saat Ini</th>
-                        <th>Status Indikator</th>
-                        <th>Update Cepat Stok</th>
-                        <th>Terakhir Diperbarui</th>
-                        <th>Riwayat</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($items as $item)
-                        <tr data-stock-row data-current="{{ $item->stock }}" data-name="{{ $item->name }}" data-variant="{{ $item->variant }}"
-                            data-action="{{ route('admin.stock.adjust', $item->id) }}" data-history="{{ json_encode($item->history) }}">
-                            <td><x-admin.product-thumb :color="$item->color" :size="48" /></td>
-                            <td>
-                                <b class="product-name">{{ $item->name }}</b>
-                                <small class="cell-sub">{{ $item->variant }}</small>
-                            </td>
-                            <td><span class="chip">{{ $item->category }}</span></td>
-                            <td><span class="stock-num stock-num--{{ $item->level }}">{{ $item->stock }}</span> <small class="text-muted">pcs</small></td>
-                            <td><span class="ind ind--{{ $item->level }}">{{ ['ok' => 'Aman', 'low' => 'Menipis', 'out' => 'Habis'][$item->level] }}</span></td>
-                            <td>
-                                <div class="quick">
-                                    <div class="stepper">
-                                        <button type="button" data-step="-1" aria-label="Kurangi stok"><x-admin.icon name="minus" :size="16" /></button>
-                                        <input type="number" min="0" value="{{ $item->stock }}" data-qty aria-label="Jumlah stok {{ $item->name }}">
-                                        <button type="button" data-step="1" aria-label="Tambah stok"><x-admin.icon name="plus" :size="16" /></button>
-                                    </div>
-                                    <button type="button" class="btn btn--sm" data-save>
-                                        <span data-ico="save"><x-admin.icon name="check" :size="15" /></span>
-                                        <span data-ico="restock" hidden><x-admin.icon name="package-plus" :size="15" /></span>
-                                        <span data-label>Simpan</span>
-                                    </button>
-                                </div>
-                            </td>
-                            <td class="text-muted nowrap"><x-admin.icon name="clock" :size="14" class="inline-ico" /> {{ $item->updated }}</td>
-                            <td><button type="button" class="link-btn" data-history-open>Riwayat Stok</button></td>
+            <div class="sk-table-wrap">
+                <table class="sk-table">
+                    <thead>
+                        <tr>
+                            <th>Foto</th>
+                            <th>Nama Produk &amp; Variasi</th>
+                            <th>Kategori</th>
+                            <th>Stok Saat Ini</th>
+                            <th>Status Indikator</th>
+                            <th>Update Cepat Stok</th>
                         </tr>
-                    @empty
-                        <tr><td colspan="8"><div class="empty">Tidak ada stok yang cocok. Ubah kata kunci atau filter status.</div></td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
+                    </thead>
+                    <tbody>
+                        @forelse ($items as $item)
+                            <tr data-stock-row data-current="{{ $item->stock }}" data-name="{{ $item->name }}" data-variant="{{ $item->variant }}"
+                                data-action="{{ route('admin.stock.adjust', $item->id) }}" data-history="{{ json_encode($item->history) }}">
+                                <td>
+                                    <span class="sk-photo">
+                                        @if ($item->photo)
+                                            <img src="{{ $item->photo }}" alt="{{ $item->name }}" loading="lazy">
+                                        @else
+                                            <iconify-icon icon="material-symbols:apparel"></iconify-icon>
+                                        @endif
+                                    </span>
+                                </td>
+                                <td>
+                                    <strong class="sk-name">{{ $item->name }}</strong>
+                                    <span class="sk-muted">{{ $item->variant }}</span>
+                                </td>
+                                <td><span class="sk-chip">{{ $item->category }}</span></td>
+                                <td><strong class="sk-stock">{{ $item->stock }} pcs</strong></td>
+                                <td><span class="sk-badge sk-badge--{{ $item->level }}">{{ ['ok' => 'Aman', 'low' => 'Menipis', 'out' => 'Habis'][$item->level] }}</span></td>
+                                <td>
+                                    <div class="sk-quick">
+                                        <div class="sk-stepper">
+                                            <button type="button" data-step="-1" aria-label="Kurangi stok"><iconify-icon icon="material-symbols:remove"></iconify-icon></button>
+                                            <input type="number" min="0" value="{{ $item->stock }}" data-qty aria-label="Jumlah stok {{ $item->name }}">
+                                            <button type="button" data-step="1" aria-label="Tambah stok"><iconify-icon icon="material-symbols:add"></iconify-icon></button>
+                                        </div>
+                                        <button type="button" class="sk-save" data-save title="Simpan stok">
+                                            <span data-ico="save"><iconify-icon icon="material-symbols:check"></iconify-icon></span>
+                                            <span data-ico="restock" hidden><iconify-icon icon="material-symbols:add-box-outline"></iconify-icon></span>
+                                            <span data-label class="sr-only">Simpan</span>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="sk-empty">Tidak ada stok yang cocok. Ubah kata kunci atau filter status.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
 
-        <x-admin.pagination :paginator="$items" />
+            @if ($items->total())
+                <footer class="sk-footer">
+                    <span class="sk-muted">Menampilkan {{ $items->firstItem() }}–{{ $items->lastItem() }} dari {{ $items->total() }} data</span>
+                    @if ($items->hasPages())
+                        <nav class="sk-pager" aria-label="Navigasi halaman stok">
+                            @if (! $items->onFirstPage())
+                                <a href="{{ $items->previousPageUrl() }}" aria-label="Halaman sebelumnya"><iconify-icon icon="material-symbols:chevron-left"></iconify-icon></a>
+                            @endif
+                            @foreach ($pages as $page)
+                                @if (! $loop->first && $page - $pages[$loop->index - 1] > 1)
+                                    <span>...</span>
+                                @endif
+                                <a href="{{ $items->url($page) }}" @class(['is-active' => $page === $current]) @if ($page === $current) aria-current="page" @endif>{{ $page }}</a>
+                            @endforeach
+                            @if ($items->hasMorePages())
+                                <a href="{{ $items->nextPageUrl() }}" aria-label="Halaman berikutnya"><iconify-icon icon="material-symbols:chevron-right"></iconify-icon></a>
+                            @endif
+                        </nav>
+                    @endif
+                </footer>
+            @endif
+        </section>
     </div>
 
     {{-- Modal ubah stok --}}

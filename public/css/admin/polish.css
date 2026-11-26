@@ -1,0 +1,255 @@
+/* =====================================================================
+   POLISH — penyempurnaan tampilan admin (khusus visual).
+   Dimuat paling akhir oleh admin.css. Tidak mengubah markup, nama class,
+   atribut data-*, maupun JavaScript. Untuk membatalkan: hapus baris
+   "@import './polish.css';" di admin.css.
+   ===================================================================== */
+
+/* html:root = lebih spesifik dari :root di admin.css, jadi token ini yang berlaku */
+html:root {
+    --admin-primary-soft: #EAF0FB;
+    --admin-bg: #F4F6FA;
+    --admin-border: #E6E9F0;
+    --admin-muted: #5F6B7E;
+    --admin-header-h: 64px;
+    --admin-radius: 14px;
+    --admin-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 2px 8px rgba(16, 24, 40, .04);
+    --admin-shadow-lg: 0 12px 32px rgba(16, 24, 40, .14);
+    --admin-ring: 0 0 0 4px rgba(11, 58, 130, .14);
+}
+
+/* ---------- Dasar ---------- */
+.admin-body { font-size: 14px; line-height: 1.55; text-rendering: optimizeLegibility; }
+.admin-body ::selection { background: rgba(11, 58, 130, .16); }
+.admin-content { max-width: 1480px; margin-inline: auto; padding: 28px 32px 48px; }
+.admin-main { background: var(--admin-bg); }
+.admin-body :focus-visible { outline-color: var(--admin-primary); }
+
+.admin-body ::-webkit-scrollbar { width: 10px; height: 10px; }
+.admin-body ::-webkit-scrollbar-thumb { background: #CBD2E0; border: 2px solid transparent; border-radius: 999px; background-clip: content-box; }
+.admin-body ::-webkit-scrollbar-thumb:hover { background: #A9B3C7; background-clip: content-box; }
+.admin-body ::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- Header ---------- */
+.admin-header {
+    padding: 0 32px; background: rgba(255, 255, 255, .86);
+    -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: saturate(1.4) blur(10px);
+    border-bottom: 1px solid var(--admin-border);
+}
+.admin-search { max-width: 420px; }
+.admin-search input { height: 42px; border-color: var(--admin-border); border-radius: 10px; background: #F4F6FA; font-size: 14px; transition: background .15s, border-color .15s, box-shadow .15s; }
+.admin-search input:focus { box-shadow: var(--admin-ring); }
+.admin-profile__btn { gap: 10px; padding: 5px 12px 5px 5px; border: 1px solid var(--admin-border); border-radius: 999px; background: #fff; transition: background .15s, box-shadow .15s; }
+.admin-profile__btn:hover { background: #F8F9FC; box-shadow: var(--admin-shadow); }
+.admin-profile__photo { width: 34px; height: 34px; box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--admin-border); }
+.admin-profile__name { font-size: 13.5px; font-weight: 600; }
+.dropdown__menu { border-radius: 14px; box-shadow: var(--admin-shadow-lg); }
+.dropdown__item { border-radius: 10px; font-size: 13.5px; }
+
+/* ---------- Judul halaman ---------- */
+.page-head { align-items: center; gap: 16px; margin-bottom: 24px; }
+.page-title { font-size: 26px; font-weight: 700; letter-spacing: -.025em; }
+.page-subtitle { max-width: 70ch; margin-top: 4px; font-size: 14px; color: var(--admin-muted); }
+
+/* ---------- Card ---------- */
+.card, .form-card, .case, .stat { border-color: var(--admin-border); border-radius: var(--admin-radius); box-shadow: var(--admin-shadow); }
+.form-card__head h2, .low-card__head h2, .section-head h2, .cat-card__head h2 { font-size: 17px; font-weight: 650; letter-spacing: -.015em; }
+.section-head { padding: 22px 24px 18px; align-items: center; }
+.section-head h2 { font-size: 18px; }
+.section-head p { font-size: 13.5px; }
+
+/* ---------- Tombol ---------- */
+.btn { height: 40px; padding: 0 16px; gap: 8px; border-radius: 10px; font-size: 13.5px; font-weight: 600; letter-spacing: -.005em; transition: background .15s, border-color .15s, box-shadow .15s, transform .05s; }
+.btn:active { transform: translateY(1px); }
+.btn.btn--sm { height: 36px; padding: 0 14px; font-size: 13px; }
+.btn--primary { background: var(--admin-primary); box-shadow: 0 1px 2px rgba(8, 43, 99, .3), inset 0 1px 0 rgba(255, 255, 255, .12); }
+.btn--primary:hover { background: var(--admin-primary-dark); box-shadow: 0 4px 12px rgba(8, 43, 99, .28); }
+.btn--secondary { border-color: #D5DAE5; box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+.btn--secondary:hover { background: #F8F9FC; border-color: #C3CADA; }
+.btn--soft { height: 40px; background: #fff; border: 1px solid #D5DAE5; color: #344054; box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+.btn--soft:hover { background: #F8F9FC; border-color: #C3CADA; }
+.btn.btn--sm.btn--soft { height: 36px; }
+.btn--danger { box-shadow: 0 1px 2px rgba(180, 35, 24, .3); }
+.btn--danger-soft { border-color: #FECDCA; }
+.btn--success { box-shadow: 0 1px 2px rgba(5, 96, 58, .3); }
+.btn[disabled], .btn.is-dim { opacity: .55; cursor: not-allowed; }
+.icon-btn { width: 34px; height: 34px; border-radius: 9px; transition: background .15s, color .15s; }
+.icon-btn--edit, .icon-btn--del { width: 34px; height: 34px; }
+.row-actions { gap: 4px; }
+
+/* ---------- Form ---------- */
+.input, .select { height: 40px; padding: 0 14px; border-color: #D5DAE5; border-radius: 10px; font-size: 14px; transition: border-color .15s, box-shadow .15s, background .15s; }
+.input:hover, .select:hover { border-color: #B8C0D1; }
+.input:focus, .select:focus { box-shadow: var(--admin-ring); }
+.input::placeholder { color: #98A2B3; }
+.select { appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235F6B7E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.form-fill .input, .form-fill .select, .toolbar--fill .input, .toolbar--fill .select, .order-filters .input, .order-filters .select, .returns-filter .input, .returns-filter .select { border-color: #E3E7F0; }
+.form-fill .select, .toolbar--fill .select, .order-filters .select, .returns-filter .select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235F6B7E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 12px center;
+}
+.form-fill .input:focus, .form-fill .select:focus, .toolbar--fill .input:focus, .toolbar--fill .select:focus { box-shadow: var(--admin-ring); }
+textarea.input, .textarea { height: auto; padding: 12px 14px; line-height: 1.55; }
+.field { gap: 8px; }
+.field__label { font-size: 13px; font-weight: 600; color: #1D2939; }
+.field__hint { font-size: 12.5px; }
+.form-grid { gap: 22px 24px; }
+.form-actions { margin-top: 32px; padding-top: 22px; }
+.toolbar { padding: 16px 20px; gap: 12px; }
+.toolbar--fill { padding: 14px 16px; margin-bottom: 20px; background: #fff; border: 1px solid var(--admin-border); border-radius: var(--admin-radius); box-shadow: var(--admin-shadow); }
+.toolbar--fill .input, .toolbar--fill .select, .toolbar--fill .btn--soft { height: 40px; }
+.search-field .input { padding-left: 42px; }
+.search-field svg { left: 14px; }
+.order-filters .input, .order-filters .select, .order-filters .btn { height: 42px; }
+.order-filters .input, .order-filters .select { border: 1px solid var(--admin-border); }
+
+/* ---------- Tabel ---------- */
+.table th, .table--soft th, .order-table th { padding: 12px 18px; background: #F6F8FC; border-bottom: 1px solid var(--admin-border); color: #5A667A; font-size: 11.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
+.table td, .table--soft td { padding: 14px 18px; border-bottom-color: #EEF1F6; }
+.order-table td { padding: 16px 18px; border-bottom: 1px solid #EEF1F6; }
+.table tbody tr, .table--soft tbody tr { transition: background .12s; }
+.table tbody tr:hover, .table--soft tbody tr:hover { background: #F9FAFD; }
+.table .col-no { width: 64px; }
+.table-footer { padding: 14px 20px; background: #FBFCFE; }
+.pager { gap: 6px; }
+.pager__link { min-width: 34px; height: 34px; border: 1px solid transparent; font-size: 13px; }
+.pager__link:hover { background: var(--admin-primary-soft); border-color: #D6E0F5; }
+.pager__link.is-active { box-shadow: 0 2px 8px rgba(8, 43, 99, .25); }
+.empty { padding: 56px 20px; font-size: 14px; }
+.product-name { font-size: 14px; }
+.thumb { border-radius: 12px; }
+.admin-body .avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--admin-border); }
+
+/* tabel riwayat di modal tetap ringkas */
+.history-table th { padding: 10px 12px; }
+.history-table td { padding: 10px 12px; }
+
+/* ---------- Badge / status / pill (satu bahasa visual) ---------- */
+.badge, .pill, .status, .ind, .chip, .tag, .mini-pill, .tag-chip { font-weight: 650; letter-spacing: -.005em; }
+.badge { padding: 3px 10px; font-size: 11.5px; }
+.status { padding: 5px 12px; font-size: 12px; }
+.ind { padding: 4px 12px; }
+.badge--owner, .badge--admin { letter-spacing: .01em; }
+.admin-body .alert { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border: 1px solid transparent; border-left-width: 4px; border-radius: 10px; font-size: 14px; font-weight: 500; box-shadow: var(--admin-shadow); }
+.admin-body .alert--success { background: #ECFDF3; border-color: #ABEFC6; border-left-color: #12B76A; color: #05603A; }
+.admin-body .alert--danger { background: #FEF3F2; border-color: #FECDCA; border-left-color: #D92D20; color: #B42318; }
+
+/* ---------- Dashboard ---------- */
+.stat-grid { gap: 20px; }
+.stat { gap: 14px; padding: 22px; border-radius: 16px; }
+.stat:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(16, 24, 40, .1); border-color: #D6DEEE; }
+.stat__label { font-size: 13.5px; font-weight: 500; }
+.stat__icon { width: 44px; height: 44px; border-radius: 12px; }
+.stat__value { font-size: 36px; font-weight: 700; letter-spacing: -.03em; }
+.stat__value small { font-size: 15px; font-weight: 500; }
+.mini-pill { padding: 4px 12px; font-size: 12px; }
+.dash-grid { gap: 24px; }
+.chart-card, .low-card { padding: 26px; }
+.chart-card__total strong { font-size: 30px; font-weight: 700; letter-spacing: -.03em; }
+.growth { padding: 4px 11px; }
+.seg-tabs { padding: 4px; border-radius: 11px; background: #EEF1F6; }
+.seg-tabs button, .seg-tabs a { padding: 7px 16px; border-radius: 8px; transition: color .15s, background .15s; }
+.seg-tabs button.is-active, .seg-tabs a.is-active { box-shadow: 0 1px 3px rgba(16, 24, 40, .14); }
+.chart__plot { border-bottom-color: #E6E9F0; background-image: linear-gradient(#EDF0F5 1px, transparent 1px); }
+.chart__tip { border-radius: 10px; box-shadow: 0 8px 20px rgba(7, 27, 68, .3); }
+.low-list { gap: 12px; }
+.low-item { padding: 14px; border: 1px solid #EDF0F6; border-radius: 14px; background: #FAFBFE; transition: border-color .15s, box-shadow .15s; }
+.low-item:hover { border-color: #D6DEEE; box-shadow: var(--admin-shadow); }
+.link-sm { color: var(--admin-primary); }
+
+/* ---------- Tab, filter, kartu pembayaran / pesanan / retur ---------- */
+.tab-bar { background: #F6F8FC; border-bottom: 1px solid var(--admin-border); }
+.tabs a { border-radius: 10px; font-size: 13.5px; transition: background .15s, color .15s; }
+.tabs a:hover { background: rgba(255, 255, 255, .7); }
+.count { background: #E6E9F0; }
+.order-tabs { gap: 8px; margin-bottom: 16px; }
+.order-tabs a { padding: 9px 16px; border: 1px solid var(--admin-border); box-shadow: none; font-size: 13.5px; transition: border-color .15s, color .15s, background .15s; }
+.order-tabs a:hover { border-color: #C3CADA; }
+.order-tabs a.is-active { border-color: var(--admin-primary); box-shadow: 0 3px 10px rgba(8, 43, 99, .25); }
+.returns-top { padding: 14px 18px; }
+.case { padding: 26px; transition: box-shadow .15s; }
+.case:hover { box-shadow: 0 8px 24px rgba(16, 24, 40, .08); }
+.notice { border-radius: 16px; }
+.info-box, .logi, .case__prod, .od-item, .bank-row, .courier-card, .profile-strip, .password-row, .access-box { border: 1px solid #EDF0F6; }
+.courier-card { transition: border-color .15s, opacity .15s, box-shadow .15s; }
+.courier-card:hover { border-color: #C3CADA; box-shadow: var(--admin-shadow); }
+.review { padding: 22px 26px; }
+.reply-box { border-radius: 12px; }
+.star-row { border-radius: 10px; }
+
+/* ---------- Modal ---------- */
+.modal { background: rgba(16, 24, 40, .5); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.modal__dialog { padding: 26px; border-radius: 18px; box-shadow: 0 28px 64px rgba(16, 24, 40, .3); }
+.modal.is-open .modal__dialog { animation: admin-pop .18s ease-out; }
+.modal__title { font-size: 19px; font-weight: 650; letter-spacing: -.015em; }
+.modal__text { line-height: 1.6; }
+.modal__icon { width: 48px; height: 48px; }
+.modal__actions { margin-top: 26px; }
+@keyframes admin-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* ---------- Rating & Ulasan: satu ulasan = satu card ---------- */
+.review-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.review-list > .review { padding: 22px 24px; background: #fff; border: 1px solid var(--admin-border); border-radius: var(--admin-radius); box-shadow: var(--admin-shadow); transition: box-shadow .15s, border-color .15s; }
+.review-list > .review:hover { border-color: #D6DEEE; box-shadow: 0 8px 24px rgba(16, 24, 40, .07); }
+.review-list > .review.is-hidden-review { background: #F8F9FC; border-style: dashed; }
+.review-list > .review:last-of-type { border-bottom: 1px solid var(--admin-border); }
+.review-list > .review.is-hidden-review:last-of-type { border-bottom: 1px dashed var(--admin-border); }
+.review-list > .card .table-footer { background: transparent; }
+.review__prod .thumb { border-radius: 12px; }
+@media (max-width: 639px) { .review-list > .review { padding: 16px; } }
+
+/* ---------- Tanpa judul halaman: baris aksi ramping ---------- */
+.page-head { justify-content: flex-end; margin-bottom: 20px; }
+.admin-content > :first-child:not(.alert) { margin-top: 0; }
+
+.dash-grid { margin-bottom: 24px; }
+.stat-grid { margin-bottom: 24px; }
+
+@media print {
+    .admin-aside, .admin-header, .admin-overlay, [data-print] { display: none !important; }
+    .admin-main { margin-left: 0 !important; }
+    .admin-content { padding: 0; max-width: none; }
+    .card, .stat { box-shadow: none; break-inside: avoid; }
+}
+
+/* ---------- Tanpa header di desktop ---------- */
+@media (min-width: 1024px) { .admin-header { display: none; } }
+.admin-header__brand { font-size: 16px; font-weight: 700; letter-spacing: -.02em; color: var(--admin-primary); }
+
+/* kartu ringkasan: jumlah kolom menyesuaikan banyaknya kartu */
+.stat-grid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+
+/* pencarian pesanan terbaru */
+.section-head .search-field { flex: 1 1 260px; max-width: 340px; margin-left: auto; }
+.section-head .search-field .input { height: 36px; background: #F4F6FA; border-color: transparent; }
+.section-head .search-field .input:focus { background: #fff; border-color: var(--admin-primary); }
+@media (max-width: 639px) { .section-head .search-field { max-width: none; flex-basis: 100%; margin-left: 0; order: 3; } }
+
+/* ---------- Detail UX ---------- */
+.price, .pay-amount, .stat__value, .chart-card__total strong, .stock-num, .od-sum, .table td.text-right { font-variant-numeric: tabular-nums; }
+.table tbody tr:has(a.product-name:hover), .table tbody tr:has(a.user-cell__name:hover) { background: #F6F8FD; }
+.page-head { padding-bottom: 4px; }
+.card--pad, .form-card { transition: box-shadow .15s; }
+.btn:focus-visible, .icon-btn:focus-visible { box-shadow: var(--admin-ring); outline: none; }
+
+/* ---------- Responsif ---------- */
+@media (max-width: 1023px) {
+    .admin-content { padding: 24px 20px 40px; }
+    .admin-header { padding: 0 16px; }
+}
+@media (max-width: 639px) {
+    .admin-content { padding: 20px 14px 36px; }
+    .page-title { font-size: 22px; }
+    .page-head { align-items: flex-start; }
+    .page-head > .btn, .page-actions { width: 100%; }
+    .toolbar--fill { padding: 12px; }
+    .toolbar--fill .select { flex: 1 1 140px; width: auto; }
+    .toolbar--fill .search-field { max-width: none; flex-basis: 100%; }
+    .stat__value { font-size: 30px; }
+    .modal__dialog { padding: 20px; border-radius: 16px; }
+    .case { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .modal.is-open .modal__dialog { animation: none; }
+}

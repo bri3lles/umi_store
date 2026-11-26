@@ -49,7 +49,8 @@
 
         <div class="form-group">
           <label for="password">Kata Sandi</label>
-          <input type="password" id="password" name="password" placeholder="masukkan kata sandi" required>
+          <input type="password" id="password" name="password" placeholder="minimal 8 karakter" minlength="8" required>
+          @error('password')<small style="color:#b42318">{{ $message }}</small>@enderror
         </div>
 
         <div class="checkbox-group">

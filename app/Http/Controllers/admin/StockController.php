@@ -3,15 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\StockMovement;
+use App\Support\Inventory;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 
-/**
- * TAHAP FRONTEND: data dummy. Di tahap backend, setiap perubahan stok dicatat ke tabel riwayat (stock_movements).
- */
+/** Stok per varian (atau per produk bila tanpa varian). Setiap perubahan tercatat di stock_movements. */
 class StockController extends Controller
 {
-    private const ALERT = 5;
     private const REASONS = [
         'restock' => 'Restock / barang masuk',
         'damaged' => 'Barang rusak',
@@ -19,9 +21,15 @@ class StockController extends Controller
         'correction' => 'Koreksi hasil cek fisik',
     ];
 
+    // Label untuk alasan yang dicatat otomatis oleh sistem.
+    private const SYSTEM_REASONS = [
+        'order' => 'Pesanan', 'order_cancel' => 'Pesanan dibatalkan', 'return' => 'Retur diterima',
+        'exchange' => 'Barang pengganti retur', 'initial' => 'Stok awal',
+    ];
+
     public function index(Request $request)
     {
-        $all = $this->all();
+        $all = Inventory::items();
         $counts = [
             'all' => $all->count(),
             'low' => $all->where('level', 'low')->count(),
@@ -30,9 +38,9 @@ class StockController extends Controller
 
         $filtered = $all
             ->when($request->q, fn ($c, $q) => $c->filter(
-                fn ($i) => str_contains(strtolower($i->name . ' ' . $i->variant . ' ' . $i->category), strtolower($q))
+                fn ($i) => str_contains(strtolower($i->name . ' ' . $i->variant . ' ' . $i->category . ' ' . $i->sku), strtolower($q))
             ))
-            ->when(in_array($request->status, ['low', 'out'], true), fn ($c) => $c->where('level', $request->status))
+            ->when(in_array($request->status, ['ok', 'low', 'out'], true), fn ($c) => $c->where('level', $request->status))
             ->values();
 
         $perPage = 6;
@@ -41,48 +49,58 @@ class StockController extends Controller
             $filtered->forPage($page, $perPage)->values(), $filtered->count(), $perPage, $page,
             ['path' => $request->url(), 'query' => $request->query()]
         );
+        // Riwayat hanya dimuat untuk baris yang tampil di halaman ini.
+        $items->getCollection()->each(fn ($i) => $i->history = $this->history($i));
 
         return view('admin.stock.manage', ['reasons' => self::REASONS] + compact('items', 'counts'));
     }
 
-    public function adjust(Request $request, int $item)
+    /** $item = "v{id varian}" atau "p{id produk}" (produk tanpa varian). */
+    public function adjust(Request $request, string $item): RedirectResponse
     {
         $data = $request->validate([
             'quantity' => 'required|integer|min:0',
             'reason' => 'required|in:' . implode(',', array_keys(self::REASONS)),
             'note' => 'nullable|string|max:255',
         ]);
-        $row = $this->all()->firstWhere('id', $item) ?? abort(404);
 
-        return back()->with('success', "Stok {$row->name} ({$row->variant}) diubah menjadi {$data['quantity']} pcs (data dummy, belum tersimpan).");
+        $kind = substr($item, 0, 1);
+        $id = (int) substr($item, 1);
+        abort_unless(in_array($kind, ['v', 'p'], true) && $id > 0, 404);
+
+        if ($kind === 'v') {
+            $variant = ProductVariant::with('product')->findOrFail($id);
+            $product = $variant->product;
+            $label = $product->name . ' (' . implode(' / ', array_filter([$variant->color, $variant->size])) . ')';
+        } else {
+            $variant = null;
+            $product = Product::findOrFail($id);
+            $label = $product->name;
+        }
+
+        Inventory::set($product, $variant, (int) $data['quantity'], $data['reason'], $data['note'] ?? null, auth()->id());
+
+        return back()->with('success', "Stok {$label} diubah menjadi {$data['quantity']} pcs.");
     }
 
-    private function all()
+    private function history(object $item): array
     {
-        return collect([
-            [1, 'Gamis Katun Rayon Zafira', 'Warna: Mustard • Size L', 'Gamis', 2, '15 menit lalu', '#D9A441'],
-            [2, 'Blouse Crinkle Lilac', 'Warna: Lilac • Size M', 'Blouse', 3, '2 jam lalu', '#B39DDB'],
-            [3, 'Celana Kulot Scuba Black', 'Warna: Hitam • All Size', 'Celana', 0, 'Kemarin', '#111827'],
-            [4, 'Hijab Voal Waterproof Mocca', 'Warna: Mocca • Reguler (115×115)', 'Hijab', 65, '3 hari lalu', '#8B6B5A'],
-            [5, 'Tunik Floral Cotton Mint', 'Warna: Mint Green • Size XL', 'Tunik', 1, '4 jam lalu', '#7FD1B9'],
-            [6, 'Mukena Silk Rayon White', 'Warna: Broken White • Dewasa Jumbo', 'Perlengkapan Sholat', 14, '1 hari lalu', '#CFC6AE'],
-            [7, 'Kulot Linen Pants', 'Warna: Cream • Size XL', 'Celana', 3, '5 jam lalu', '#E8D9B5'],
-            [8, 'Hijab Segiempat Voal Olive', 'Warna: Olive • All Size', 'Hijab', 0, '2 hari lalu', '#6B7A3A'],
-            [9, 'Dress Floral Pastel', 'Warna: Dusty Pink • Size M', 'Gamis', 9, '6 hari lalu', '#D98A9A'],
-            [10, 'Khimar Jumbo Cokelat', 'Warna: Mocca • All Size', 'Hijab', 40, '1 minggu lalu', '#8B6B5A'],
-        ])->map(function ($r) {
-            [$id, $name, $variant, $category, $stock, $updated, $color] = $r;
+        return StockMovement::with('user')
+            ->where('product_id', $item->product_id)
+            ->when($item->variant_id, fn ($q, $v) => $q->where('product_variant_id', $v), fn ($q) => $q->whereNull('product_variant_id'))
+            ->latest('id')
+            ->limit(10)
+            ->get()
+            ->map(function ($m) {
+                $label = (self::REASONS[$m->reason] ?? self::SYSTEM_REASONS[$m->reason] ?? $m->reason)
+                    . ($m->reference ? ' ' . $m->reference : '')
+                    . ($m->note ? ' — ' . $m->note : '');
 
-            return (object) [
-                'id' => $id, 'name' => $name, 'variant' => $variant, 'category' => $category,
-                'stock' => $stock, 'updated' => $updated, 'color' => $color,
-                'level' => $stock === 0 ? 'out' : ($stock <= self::ALERT ? 'low' : 'ok'),
-                'history' => [
-                    ['date' => '18 Mei 2025, 09:12', 'qty' => -1, 'after' => $stock, 'reason' => 'Pesanan #ORD-9830', 'by' => 'Sistem'],
-                    ['date' => '16 Mei 2025, 15:40', 'qty' => -2, 'after' => $stock + 1, 'reason' => 'Pesanan #ORD-9812', 'by' => 'Sistem'],
-                    ['date' => '02 Mei 2025, 10:05', 'qty' => $stock + 3, 'after' => $stock + 3, 'reason' => 'Stok awal produk', 'by' => 'Ibu Rahma'],
-                ],
-            ];
-        });
+                return [
+                    'date' => \App\Support\AdminFormat::datetime($m->created_at),
+                    'qty' => $m->delta, 'after' => $m->stock_after, 'reason' => $label,
+                    'by' => $m->user->name ?? 'Sistem',
+                ];
+            })->all();
     }
 }

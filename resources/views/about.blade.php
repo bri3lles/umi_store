@@ -50,15 +50,15 @@
                             <div class="icon-box"><i class="fa-solid fa-map-location-dot"></i></div>
                             <div>
                                 <strong>Alamat Lengkap:</strong>
-                                <p>Jl. Kenongo No.19, Krajan, Pringu, Kec. Bululawang, Kabupaten Malang, Jawa Timur 65171</p>
+                                <p>{{ $storeAddress }}</p>
                             </div>
                         </div>
 
                         <div class="flat-info-item">
                             <div class="icon-box"><i class="fa-solid fa-clock"></i></div>
                             <div>
-                                <strong>Jam Operasional Toko:</strong>
-                                <p>Senin – Minggu: <strong>08.00 - 20.00 WIB</strong></p>
+                                <strong>Jam Layanan:</strong>
+                                <p>Senin – Minggu: <strong>{{ $openTime }} - {{ $closeTime }} WIB</strong></p>
                             </div>
                         </div>
 
@@ -73,11 +73,8 @@
 
                     <!-- Tombol Navigasi / Chat -->
                     <div class="flat-action-buttons">
-                        <a href="https://maps.google.com/?q=Jl.+Kenongo+No.19,+Krajan,+Pringu,+Kec.+Bululawang,+Kabupaten+Malang" target="_blank" class="btn-flat-route">
+                        <a href="https://www.google.com/maps/search/?api=1&query={{ urlencode($storeAddress) }}" target="_blank" rel="noopener" class="btn-flat-route">
                             <i class="fa-solid fa-diamond-turn-right"></i> Buka Rute Google Maps
-                        </a>
-                        <a href="https://wa.me/628xxxxxxxxxx" target="_blank" class="btn-flat-wa">
-                            <i class="fa-brands fa-whatsapp"></i> Hubungi WhatsApp
                         </a>
                     </div>
                 </div>
@@ -86,11 +83,11 @@
                 <div class="flat-map-side">
                     <div class="map-wrapper-clean">
                         <iframe 
-                            src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3950.3524945371565!2d112.6395!3d-8.0375!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2dd6247c1234567%3A0x123456789abcdef!2sJl.%20Kenongo+No.19%2C%20Krajan%2C%20Pringu%2C%20Kec.%20Bululawang%2C%20Kabupaten%20Malang%2C%20Jawa%20Timur%2065171!5e0!3m2!1sid!2sid!4v1650000000000!5m2!1sid!2sid" 
+                            src="https://maps.google.com/maps?q={{ urlencode($storeAddress) }}&output=embed" 
                             allowfullscreen="" 
                             loading="lazy" 
                             referrerpolicy="no-referrer-when-downgrade"
-                            title="Lokasi Umi Store Bululawang">
+                            title="Lokasi {{ $storeName }}">
                         </iframe>
                     </div>
                 </div>

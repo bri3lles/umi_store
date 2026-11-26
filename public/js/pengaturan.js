@@ -121,125 +121,153 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    /* =====================================================
-       MODAL ALAMAT
-       ===================================================== */
+// public/js/pengaturan.js (atau resources/js/pengaturan.js)
 
-    const modal = document.getElementById("addressModal");
+document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('form-pengaturan-alamat');
+    if (!form) return;
 
-    const openButtons = document.querySelectorAll(
-        "[data-open-address-modal]"
-    );
+    const searchInput = document.getElementById('kecamatan-search');
+    const destinationIdInput = document.getElementById('destination_id');
+    const destinationLabelInput = document.getElementById('destination_label');
+    const resultsBox = document.getElementById('kecamatan-results');
+    const statusText = document.getElementById('kecamatan-status');
 
-    const closeButtons = document.querySelectorAll(
-        "[data-close-address-modal]"
-    );
+    // Ambil URL endpoint dari form atau fallback ke URL yang dipakai diantar.js
+    const searchUrl = form.dataset.destinationSearchUrl || '/ongkir/tujuan';
 
+    let debounceTimer = null;
+    let abortController = null;
 
-    function openModal() {
-
-        if (!modal) return;
-
-        modal.classList.add("is-open");
-        modal.setAttribute("aria-hidden", "false");
-
-        document.body.classList.add("modal-open");
+    function updateStatus(message, isError = false) {
+        if (!statusText) return;
+        statusText.textContent = message;
+        statusText.classList.toggle('text-danger', isError);
+        statusText.classList.toggle('text-muted', !isError);
     }
 
-
-    function closeModal() {
-
-        if (!modal) return;
-
-        modal.classList.remove("is-open");
-        modal.setAttribute("aria-hidden", "true");
-
-        document.body.classList.remove("modal-open");
+    function hideResults() {
+        if (!resultsBox) return;
+        resultsBox.innerHTML = '';
+        resultsBox.style.display = 'none';
     }
 
+    function selectDestination(item) {
+        // Sesuaikan properti JSON (misalnya item.id / item.destination_id dan item.label) dengan respons endpoint diantar.js
+        const id = item.destination_id ?? item.id ?? '';
+        const label = item.label ?? item.name ?? item.destination_label ?? '';
 
-    openButtons.forEach((button) => {
+        if (!id || !label) return;
 
-        button.addEventListener("click", openModal);
+        destinationIdInput.value = id;
+        destinationLabelInput.value = label;
+        searchInput.value = label;
 
-    });
-
-
-    closeButtons.forEach((button) => {
-
-        button.addEventListener("click", closeModal);
-
-    });
-
-
-    if (modal) {
-
-        modal.addEventListener("click", (event) => {
-
-            if (event.target === modal) {
-                closeModal();
-            }
-
-        });
-
+        updateStatus(`Terpilih: ${label}`);
+        hideResults();
     }
 
+    function renderResults(items) {
+        resultsBox.innerHTML = '';
 
-    document.addEventListener("keydown", (event) => {
-
-        if (
-            event.key === "Escape" &&
-            modal &&
-            modal.classList.contains("is-open")
-        ) {
-            closeModal();
+        if (!Array.isArray(items) || items.length === 0) {
+            resultsBox.innerHTML = '<div class="list-group-item text-muted small">Kecamatan tidak ditemukan.</div>';
+            resultsBox.style.display = 'block';
+            return;
         }
 
-    });
-
-
-    /* =====================================================
-       KATEGORI ALAMAT
-       ===================================================== */
-
-    const categoryButtons = document.querySelectorAll(
-        "[data-address-category]"
-    );
-
-    categoryButtons.forEach((button) => {
-
-        button.addEventListener("click", () => {
-
-            categoryButtons.forEach((item) => {
-                item.classList.remove("is-active");
-            });
-
-            button.classList.add("is-active");
-
+        items.forEach((item) => {
+            const label = item.label ?? item.name ?? item.destination_label ?? '';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'list-group-item list-group-item-action text-start';
+            btn.textContent = label;
+            btn.addEventListener('click', () => selectDestination(item));
+            resultsBox.appendChild(btn);
         });
 
+        resultsBox.style.display = 'block';
+    }
+
+    async function fetchDestinations(query) {
+        if (abortController) {
+            abortController.abort();
+        }
+        abortController = new AbortController();
+
+        resultsBox.innerHTML = '<div class="list-group-item text-muted small">Mencari kecamatan...</div>';
+        resultsBox.style.display = 'block';
+
+        try {
+            // ShippingController@destinations memvalidasi parameter "search" (sama seperti diantar.js)
+            const url = new URL(searchUrl, window.location.origin);
+            url.searchParams.set('search', query);
+
+            const response = await fetch(url.toString(), {
+                signal: abortController.signal,
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (!response.ok) {
+                throw new Error('Gagal memuat daftar kecamatan');
+            }
+
+            const data = await response.json();
+            const list = Array.isArray(data) ? data : (data.data ?? data.results ?? []);
+            renderResults(list);
+        } catch (err) {
+            if (err.name === 'AbortError') return;
+            resultsBox.innerHTML = '<div class="list-group-item text-danger small">Terjadi kesalahan saat mencari kecamatan.</div>';
+            resultsBox.style.display = 'block';
+        }
+    }
+
+    searchInput.addEventListener('input', () => {
+        const query = searchInput.value.trim();
+
+        // Jika teks berubah dari label yang sudah terpilih, kosongkan destination_id agar tidak basi
+        if (query !== (destinationLabelInput.value || '').trim()) {
+            destinationIdInput.value = '';
+            destinationLabelInput.value = '';
+            updateStatus('Pilih salah satu kecamatan dari daftar hasil pencarian.', true);
+        }
+
+        clearTimeout(debounceTimer);
+
+        if (query.length < 3) {
+            hideResults();
+            return;
+        }
+
+        debounceTimer = setTimeout(() => {
+            fetchDestinations(query);
+        }, 300);
     });
+
+    document.addEventListener('click', (event) => {
+        if (!resultsBox.contains(event.target) && event.target !== searchInput) {
+            hideResults();
+        }
+    });
+
+    form.addEventListener('submit', (event) => {
+        if (!destinationIdInput.value) {
+            event.preventDefault();
+            updateStatus('Silakan pilih kecamatan dari daftar pencarian sebelum menyimpan alamat.', true);
+            searchInput.focus();
+        }
+    });
+});
 
 
     /* =====================================================
        FORM ALAMAT
+       Form dikirim sungguhan (POST ke profile.alamat.update),
+       jadi tidak ada handler submit demo lagi di sini.
        ===================================================== */
-
-    const addressForm = document.querySelector(
-        "[data-address-form]"
-    );
-
-    if (addressForm) {
-
-        addressForm.addEventListener("submit", (event) => {
-
-            event.preventDefault();
-
-            closeModal();
-
-        });
-
-    }
 
 
     /* =====================================================
@@ -329,65 +357,38 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
+    const removePhotoInput = document.getElementById("removePhotoInput");
+
     if (deleteButton) {
 
         deleteButton.addEventListener("click", () => {
 
-            if (photoPreview && originalPhoto) {
-
-                photoPreview.src = originalPhoto;
-
+            // Kembali ke foto default; baru tersimpan setelah klik "Simpan Perubahan".
+            if (photoPreview) {
+                photoPreview.src = photoPreview.dataset.defaultPhoto || originalPhoto;
             }
 
             if (photoInput) {
                 photoInput.value = "";
             }
 
+            if (removePhotoInput) {
+                removePhotoInput.value = "1";
+            }
+
         });
 
     }
 
+    if (photoInput) {
 
-    /* =====================================================
-       DEMO SAVE BUTTON
-       ===================================================== */
+        photoInput.addEventListener("change", () => {
 
-    const saveProfileButton = document.querySelector(
-        "[data-save-profile]"
-    );
-
-    if (saveProfileButton) {
-
-        saveProfileButton.addEventListener(
-            "click",
-            () => {
-
-                alert(
-                    "Perubahan profil siap disimpan."
-                );
-
+            if (photoInput.files[0] && removePhotoInput) {
+                removePhotoInput.value = "0";
             }
-        );
 
-    }
-
-
-    const savePasswordButton = document.querySelector(
-        "[data-save-password]"
-    );
-
-    if (savePasswordButton) {
-
-        savePasswordButton.addEventListener(
-            "click",
-            () => {
-
-                alert(
-                    "Password siap diperbarui."
-                );
-
-            }
-        );
+        });
 
     }
 
@@ -525,111 +526,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     /* =====================================================
-       PASSWORD FORM
+       FORM KATA SANDI / EMAIL / TELEPON
+       Dikirim sungguhan ke server; validasi dan pesan error dari Laravel.
        ===================================================== */
-
-    const passwordForm = document.querySelector("[data-password-form]");
-
-    if (passwordForm) {
-
-        passwordForm.addEventListener("submit", function (event) {
-
-            event.preventDefault();
-
-            const currentPassword =
-                document.getElementById("modal_current_password")?.value.trim();
-
-            const newPassword =
-                document.getElementById("modal_new_password")?.value.trim();
-
-            const confirmation =
-                document.getElementById("modal_password_confirmation")?.value.trim();
-
-
-            if (!currentPassword || !newPassword || !confirmation) {
-                alert("Semua kolom kata sandi wajib diisi.");
-                return;
-            }
-
-
-            if (newPassword.length < 8) {
-                alert("Kata sandi baru minimal 8 karakter.");
-                return;
-            }
-
-
-            if (newPassword !== confirmation) {
-                alert("Konfirmasi kata sandi tidak cocok.");
-                return;
-            }
-
-
-            alert("Kata sandi berhasil diperbarui.");
-
-            passwordForm.reset();
-
-            closeModal(passwordModal);
-
-        });
-
-    }
-
-
-    /* =====================================================
-       EMAIL FORM
-       ===================================================== */
-
-    const emailForm = document.querySelector("#emailModal form");
-
-    if (emailForm) {
-
-        emailForm.addEventListener("submit", function (event) {
-
-            event.preventDefault();
-
-            const email =
-                document.getElementById("new_email")?.value.trim();
-
-            if (!email) {
-                alert("Silakan masukkan email baru.");
-                return;
-            }
-
-            alert("Permintaan perubahan email berhasil disimpan.");
-
-            closeModal(emailModal);
-
-        });
-
-    }
-
-
-    /* =====================================================
-       PHONE FORM
-       ===================================================== */
-
-    const phoneForm = document.querySelector("#phoneModal form");
-
-    if (phoneForm) {
-
-        phoneForm.addEventListener("submit", function (event) {
-
-            event.preventDefault();
-
-            const phone =
-                document.getElementById("new_phone")?.value.trim();
-
-            if (!phone) {
-                alert("Silakan masukkan nomor telepon baru.");
-                return;
-            }
-
-            alert("Permintaan perubahan nomor telepon berhasil disimpan.");
-
-            closeModal(phoneModal);
-
-        });
-
-    }
 
 });

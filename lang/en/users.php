@@ -10,7 +10,6 @@ return [
 
     // ==== Labels for Role & Status options (used by UserController) ====
     'roles' => [
-        'owner'    => 'Owner',
         'admin'    => 'Admin',
         'customer' => 'Customer',
     ],
@@ -60,6 +59,9 @@ return [
 
         'account_info_title' => 'Account Information',
         'field_name'      => 'Name',
+        'field_phone' => 'Phone',
+        'field_address' => 'Address',
+        'no_address' => 'No address yet',
         'field_email'     => 'Email',
         'field_role'      => 'Role',
         'field_status'    => 'Status',

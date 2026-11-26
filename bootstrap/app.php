@@ -13,8 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Aktif di semua route web supaya bahasa (EN/ID) konsisten di seluruh halaman,
-        // termasuk halaman Kelola User & Detail User.
+        $middleware->validateCsrfTokens(except: ['midtrans/notification']);
         $middleware->web(append: [
             SetLocale::class,
         ]);

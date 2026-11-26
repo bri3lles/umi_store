@@ -1,199 +1,172 @@
 (function () {
     'use strict';
 
-    const ORDER_KEY = 'umiOrders';
-    const RETURN_KEY = 'umiReturns';
-    const params = new URLSearchParams(window.location.search);
-    const requestedOrder = params.get('order');
+    const cfg = window.umiReturn || { variants: {}, remaining: {}, oldQty: 1 };
 
-    const productCard = document.querySelector('.return-product');
-    const subtotalEl = document.getElementById('summary-subtotal');
-    const totalRefundEl = document.getElementById('summary-total-refund');
-    const miniListEl = document.getElementById('selected-items-mini');
-    const agreement = document.getElementById('agreement');
-    const submitButton = document.getElementById('btn-submit-return');
+    const form = document.getElementById('return-form');
+    const picks = Array.from(document.querySelectorAll('input[name="order_item_id"]'));
+    const qty = document.getElementById('return-qty');
+    const reason = document.getElementById('return-reason');
     const description = document.getElementById('return-description');
     const descriptionCount = document.getElementById('description-count');
     const imageInput = document.getElementById('return-images');
     const uploadPreview = document.getElementById('upload-preview');
-    const reason = document.getElementById('return-reason');
+    const agreement = document.getElementById('agreement');
+    const submitButton = document.getElementById('btn-submit-return');
+    const refundFields = document.getElementById('refund-fields');
+    const account = document.getElementById('account-number');
+    const subtotalEl = document.getElementById('summary-subtotal');
+    const totalRefundEl = document.getElementById('summary-total-refund');
+    const miniListEl = document.getElementById('selected-items-mini');
+
+    if (!form) return;
 
     const money = value => 'Rp ' + Number(value || 0).toLocaleString('id-ID');
+    const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-    function showToast(message, type = 'success') {
-        let toast = document.getElementById('umiReturnToast');
-        if (!toast) {
-            toast = document.createElement('div');
-            toast.id = 'umiReturnToast';
-            toast.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:9999;padding:13px 17px;border-radius:10px;background:#002D72;color:#fff;font:600 14px Inter,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.15)';
-            document.body.appendChild(toast);
+    // File terpilih disimpan di sini agar foto bisa dihapus satu per satu sebelum dikirim.
+    let files = [];
+
+    function selectedItem() {
+        const radio = picks.find(p => p.checked) || picks[0];
+        const card = radio && radio.closest('.return-product');
+        return radio ? {
+            id: radio.value,
+            name: card.dataset.name,
+            price: Number(card.dataset.price),
+            max: Number(card.dataset.max)
+        } : null;
+    }
+
+    function fillQty(keep) {
+        const item = selectedItem();
+        if (!item || !qty) return;
+        const current = Number(keep || qty.value || 1);
+        qty.innerHTML = '';
+        for (let i = 1; i <= item.max; i++) {
+            const opt = document.createElement('option');
+            opt.value = i;
+            opt.textContent = i + ' pcs';
+            if (i === Math.min(current, item.max)) opt.selected = true;
+            qty.appendChild(opt);
         }
-        toast.textContent = message;
-        toast.style.background = type === 'error' ? '#b42318' : '#002D72';
-        clearTimeout(window.__returnToast);
-        window.__returnToast = setTimeout(() => toast.remove(), 3000);
     }
 
-    function getOrders() {
-        try {
-            const data = JSON.parse(localStorage.getItem(ORDER_KEY) || '[]');
-            return Array.isArray(data) ? data : [];
-        } catch { return []; }
+    function resolution() {
+        return 'refund';
     }
 
-    function getSelectedOrder() {
-        const orders = getOrders();
-        if (requestedOrder) {
-            const exact = orders.find(order => order.id === requestedOrder);
-            if (exact) return exact;
-        }
-        return orders.find(order => order.status === 'Selesai' || order.status === 'Diterima' || order.paymentStatus === 'success') || null;
+    function renderSummary() {
+        const item = selectedItem();
+        if (!item) return;
+        const total = item.price * Number(qty.value || 1);
+        subtotalEl.textContent = money(total);
+        totalRefundEl.textContent = money(total);
+        miniListEl.innerHTML = `<div class="summary-item"><span title="${esc(item.name)}">${esc(item.name)} ×${esc(qty.value || 1)}</span><strong>${money(total)}</strong></div>`;
     }
 
-    function getFallbackProduct() {
-        return {
-            id: 'demo-return-product',
-            name: productCard?.dataset.name || 'Gamis Rayon Viscose Bohemia Olive',
-            price: Number(productCard?.dataset.price || 420000),
-            qty: 1,
-            size: 'XL',
-            color: 'Olive Forest',
-            image: productCard?.querySelector('img')?.src || ''
-        };
+    function syncMethod() {
+        document.querySelectorAll('input[name="return_method"]').forEach(r => r.closest('.shipping-option')?.classList.toggle('active', r.checked));
     }
 
-    function selectedProduct(order) {
-        return order?.items?.[0] || getFallbackProduct();
-    }
-
-    function renderOrder(order) {
-        const product = selectedProduct(order);
-        const orderIdEl = document.querySelector('.return-order-info strong');
-        const productName = document.querySelector('.return-product h3');
-        const productVariant = document.querySelector('.return-product-info p');
-        const productPrice = document.querySelector('.return-product-bottom strong');
-        const productQty = document.querySelector('.return-product-bottom span');
-        const image = document.querySelector('.return-product img');
-
-        if (orderIdEl) orderIdEl.textContent = '#' + (order?.id || 'ORDER');
-        if (productCard) {
-            productCard.dataset.price = Number(product.price || 0);
-            productCard.dataset.name = product.name || 'Produk Umi Store';
-        }
-        if (productName) productName.textContent = product.name || 'Produk Umi Store';
-        if (productVariant) productVariant.textContent = `Varian: ${product.size || '-'} · Warna: ${product.color || '-'}`;
-        if (productPrice) productPrice.textContent = money(Number(product.price || 0) * Number(product.qty || 1));
-        if (productQty) productQty.textContent = `Jumlah: ${product.qty || 1}x`;
-        if (image && product.image) image.src = product.image;
-
-        const total = Number(product.price || 0) * Number(product.qty || 1);
-        if (subtotalEl) subtotalEl.textContent = money(total);
-        if (totalRefundEl) totalRefundEl.textContent = money(total);
-        if (miniListEl) miniListEl.innerHTML = `<div class="summary-item"><span title="${product.name}">${product.name}</span><strong>${money(total)}</strong></div>`;
-    }
-
-    function validateDeadline(order) {
-        if (!order) return true;
-        const received = order.receivedAt || order.completedAt || order.createdAt;
-        if (!received) return true;
-        const diff = Date.now() - new Date(received).getTime();
-        return diff <= 3 * 24 * 60 * 60 * 1000;
+    function validNow() {
+        return Boolean(selectedItem())
+            && Boolean(reason.value)
+            && description.value.trim().length >= 15
+            && files.length > 0
+            && agreement.checked
+            && /^[0-9]{6,20}$/.test(account.value.trim());
     }
 
     function updateSubmitButton() {
-        if (!submitButton) return;
-        const order = getSelectedOrder();
-        const productValid = Boolean(productCard);
-        const reasonValid = Boolean(reason?.value);
-        const descriptionValid = Boolean(description?.value.trim());
-        const photoValid = Boolean(imageInput?.files?.length);
-        const agreementValid = Boolean(agreement?.checked);
-        const deadlineValid = validateDeadline(order);
-        const valid = productValid && reasonValid && descriptionValid && photoValid && agreementValid && deadlineValid;
-
+        const valid = validNow();
         submitButton.disabled = !valid;
         submitButton.classList.toggle('enabled', valid);
-
-        if (!deadlineValid) {
-            submitButton.title = 'Batas pengajuan retur 3 hari setelah pesanan diterima telah lewat.';
-        } else {
-            submitButton.title = '';
-        }
     }
 
-    function renderPreviews(files) {
-        if (!uploadPreview) return;
+    function syncInputFiles() {
+        const dt = new DataTransfer();
+        files.forEach(f => dt.items.add(f));
+        imageInput.files = dt.files;
+    }
+
+    function renderPreviews() {
         uploadPreview.querySelectorAll('.return-upload-preview').forEach(el => el.remove());
+        const box = uploadPreview.querySelector('.upload-box');
 
-        Array.from(files).slice(0, 5).forEach(file => {
-            if (!file.type.startsWith('image/')) return;
-            const reader = new FileReader();
-            reader.onload = event => {
-                const wrapper = document.createElement('div');
-                wrapper.className = 'return-upload-preview';
-                wrapper.innerHTML = `<img src="${event.target.result}" alt="Bukti foto retur"><button type="button" aria-label="Hapus foto"><i class="fa-solid fa-xmark"></i></button>`;
-                wrapper.querySelector('button').addEventListener('click', () => wrapper.remove());
-                uploadPreview.insertBefore(wrapper, uploadPreview.querySelector('.upload-box'));
-            };
-            reader.readAsDataURL(file);
+        files.forEach((file, index) => {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'return-upload-preview';
+            wrapper.innerHTML = `<img src="${URL.createObjectURL(file)}" alt="Bukti foto retur"><button type="button" aria-label="Hapus foto"><i class="fa-solid fa-xmark"></i></button>`;
+            wrapper.querySelector('button').addEventListener('click', () => {
+                files.splice(index, 1);
+                syncInputFiles();
+                renderPreviews();
+                updateSubmitButton();
+            });
+            uploadPreview.insertBefore(wrapper, box);
         });
+
+        box.style.display = files.length >= 5 ? 'none' : '';
     }
 
-    function submitReturn() {
-        const order = getSelectedOrder();
-        if (!validateDeadline(order)) {
-            showToast('Pengajuan retur sudah melewati batas 3 hari setelah pesanan diterima.', 'error');
-            return;
+    function toast(message) {
+        let el = document.getElementById('umiReturnToast');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'umiReturnToast';
+            el.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:9999;padding:13px 17px;border-radius:10px;background:#b42318;color:#fff;font:600 14px Inter,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.15)';
+            document.body.appendChild(el);
         }
-        if (!imageInput?.files?.length) {
-            showToast('Foto bukti produk wajib diunggah.', 'error');
-            return;
-        }
-
-        const product = selectedProduct(order);
-        const returns = JSON.parse(localStorage.getItem(RETURN_KEY) || '[]');
-        returns.unshift({
-            id: 'RET-' + Date.now(),
-            orderId: order?.id || requestedOrder || 'ORDER',
-            status: 'Diajukan',
-            createdAt: new Date().toISOString(),
-            reason: reason.value,
-            description: description.value.trim(),
-            product: { ...product },
-            refundEstimate: Number(product.price || 0) * Number(product.qty || 1),
-            photoCount: imageInput.files.length,
-            shippingMethod: document.querySelector('input[name="shipping_method"]:checked')?.value || 'pickup'
-        });
-        localStorage.setItem(RETURN_KEY, JSON.stringify(returns));
-
-        showToast('Pengajuan retur berhasil.');
-        submitButton.disabled = true;
-        setTimeout(() => {
-            window.location.href = document.querySelector('.btn-cancel')?.getAttribute('href') || '/profile/pesanan';
-        }, 700);
+        el.textContent = message;
+        clearTimeout(window.__returnToast);
+        window.__returnToast = setTimeout(() => el.remove(), 3500);
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        const order = getSelectedOrder();
-        renderOrder(order);
+        fillQty(cfg.oldQty);
+        renderSummary();
+        syncMethod();
 
-        description?.addEventListener('input', () => {
-            if (descriptionCount) descriptionCount.textContent = `${description.value.length} / 500`;
+        picks.forEach(p => p.addEventListener('change', () => {
+            picks.forEach(x => x.closest('.return-product')?.classList.toggle('is-selected', x.checked));
+            fillQty(1);
+            renderSummary();
+            updateSubmitButton();
+        }));
+        picks.forEach(x => x.closest('.return-product')?.classList.toggle('is-selected', x.checked));
+
+        qty.addEventListener('change', renderSummary);
+        reason.addEventListener('change', updateSubmitButton);
+        agreement.addEventListener('change', updateSubmitButton);
+        account.addEventListener('input', updateSubmitButton);
+        document.querySelectorAll('input[name="return_method"]').forEach(r => r.addEventListener('change', syncMethod));
+
+        description.addEventListener('input', () => {
+            descriptionCount.textContent = `${description.value.length} / 500`;
             updateSubmitButton();
         });
-        reason?.addEventListener('change', updateSubmitButton);
-        agreement?.addEventListener('change', updateSubmitButton);
-        imageInput?.addEventListener('change', () => {
-            renderPreviews(imageInput.files);
+        descriptionCount.textContent = `${description.value.length} / 500`;
+
+        imageInput.addEventListener('change', () => {
+            const incoming = Array.from(imageInput.files).filter(f => /^image\/(jpeg|png)$/.test(f.type));
+            const tooBig = incoming.filter(f => f.size > 5 * 1024 * 1024);
+            if (tooBig.length) toast('Ukuran tiap foto maksimal 5 MB.');
+            files = files.concat(incoming.filter(f => f.size <= 5 * 1024 * 1024)).slice(0, 5);
+            syncInputFiles();
+            renderPreviews();
             updateSubmitButton();
         });
-        document.querySelectorAll('input[name="shipping_method"]').forEach(input => {
-            input.addEventListener('change', () => {
-                document.querySelectorAll('.shipping-option').forEach(option => option.classList.remove('active'));
-                input.closest('.shipping-option')?.classList.add('active');
-            });
+
+        form.addEventListener('submit', event => {
+            if (!validNow()) {
+                event.preventDefault();
+                toast('Lengkapi data pengajuan terlebih dahulu.');
+                return;
+            }
+            submitButton.disabled = true; // cegah kirim ganda
         });
-        submitButton?.addEventListener('click', submitReturn);
+
         updateSubmitButton();
     });
 })();

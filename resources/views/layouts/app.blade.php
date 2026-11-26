@@ -28,9 +28,5 @@
 
   <!-- Penampung JS Khusus Per Halaman (seperti katalog.js) -->
   @stack('scripts')
-
-  </div>
-
-    @stack('scripts')
 </body>
 </html>
