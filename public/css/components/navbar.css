@@ -202,6 +202,8 @@
   gap: 20px;
 }
 
+.nav-icons img[src*="profile-light"] { width: 26px; height: 26px; }
+
 /* Penyesuaian ikon gambar agar presisi dan sejajar */
 .nav-icon-img {
   width: 22px;

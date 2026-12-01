@@ -17,16 +17,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (!input) return;
 
-            const icon = button.querySelector(
-                ".material-symbols-outlined"
-            );
+            const icon = button.querySelector("iconify-icon");
 
             if (input.type === "password") {
 
                 input.type = "text";
 
                 if (icon) {
-                    icon.textContent = "visibility_off";
+                    icon.setAttribute("icon", "lucide:eye-off");
                 }
 
             } else {
@@ -34,7 +32,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 input.type = "password";
 
                 if (icon) {
-                    icon.textContent = "visibility";
+                    icon.setAttribute("icon", "lucide:eye");
                 }
 
             }

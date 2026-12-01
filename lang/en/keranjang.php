@@ -35,7 +35,7 @@ return [
     'shipping_modal_title' => 'Choose Shipping Method',
     'ship_to_address' => 'Deliver to Address',
     'recommended_badge' => 'Recommended',
-    'ship_to_desc' => 'Estimated arrival in 2-4 business days using trusted courier networks (JNE, SiCepat, or J&T Express).',
+    'ship_to_desc' => 'Estimated arrival in 2-4 business days using trusted courier networks (JNE).',
     'rate_from' => 'Rates starting from',
     'all_indonesia' => 'All of Indonesia',
     'pickup_store_title' => 'Pick Up at Store',

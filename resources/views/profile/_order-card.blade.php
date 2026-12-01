@@ -98,7 +98,11 @@
         <div class="order-info-box">
             <div>
                 <i class="fa-solid fa-circle-info"></i>
-                Pesanan dibatalkan oleh toko. Hubungi toko untuk informasi pengembalian dana.
+                @if ($c['cancelled_by_request'])
+                    Pesanan dibatalkan sesuai permintaanmu. Dana akan dikembalikan oleh toko.
+                @else
+                    Pesanan dibatalkan oleh toko. Hubungi toko untuk informasi pengembalian dana.
+                @endif
             </div>
         </div>
     @endif
@@ -111,6 +115,13 @@
 
         <div class="order-actions">
             <a href="{{ route('orders.show', $c['number']) }}" class="btn btn-secondary">Lihat Detail</a>
+
+            @if ($c['can_cancel'])
+                <button type="button" class="btn btn-outline" onclick="openCancelModal('{{ $c['number'] }}')">
+                    <i class="fa-solid fa-xmark"></i>
+                    Batalkan Pesanan
+                </button>
+            @endif
 
             @if ($c['kind'] === 'shipping')
                 <button type="button" class="btn btn-primary" onclick="receiveOrder('{{ $c['number'] }}')">

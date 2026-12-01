@@ -108,6 +108,14 @@ body {
     background: #f1f5f9;
 }
 
+/* Status toko (buka/tutup) di hero, sejajar dengan badge "Official" */
+.hero-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 16px; }
+.hero-badges .hero-badge-pill { margin-bottom: 0; }
+.hero-badge-pill.store-status { display: inline-flex; align-items: center; gap: 8px; }
+.store-status__dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.store-status.is-open { background: rgba(21, 128, 61, 0.12); color: #15803d; }
+.store-status.is-closed { background: rgba(185, 28, 28, 0.10); color: #b91c1c; }
+
 /* Container Utama */
 .about-main-content {
     padding: 60px 0;

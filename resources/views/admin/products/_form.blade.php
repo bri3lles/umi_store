@@ -309,6 +309,9 @@
                             <button id="btn-add-chart-row" type="button" data-sc-add-row class="studio-btn-outline-sm">
                                 <span>+ Tambah Baris</span>
                             </button>
+                            <button id="btn-add-chart-col" type="button" data-sc-add-col class="studio-btn-outline-sm">
+                                <span>+ Tambah Kolom</span>
+                            </button>
                             <button id="btn-fill-from-sizes" type="button" data-sc-fill class="studio-btn-outline-sm">
                                 <span>Isi dari Ukuran Terpilih</span>
                             </button>

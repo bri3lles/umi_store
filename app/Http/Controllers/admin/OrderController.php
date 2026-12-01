@@ -5,26 +5,32 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Setting;
+use App\Services\KomerceDeliveryService;
 use App\Support\AdminFormat;
 use App\Support\Inventory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
- * Alur status (diisi otomatis oleh pembayaran Midtrans -> admin):
- * new (sudah dibayar, menunggu konfirmasi) -> accept -> to_pack -> "Atur Pengiriman" -> ready
- * -> "Cetak Resi" lalu "Kirim Pesanan" (isi nomor resi dari kurir) -> shipping
+ * Alur status:
+ * (bayar lunas via Midtrans) -> otomatis to_pack ("Perlu Dikemas"): pesanan diterima tanpa klik admin
+ * -> admin menekan "Cetak Resi": nomor resi dibuat otomatis, label dicetak, status ready ("Siap Dikirim")
+ * -> admin menekan "Kirim Pesanan" (barang diserahkan ke kurir) -> shipping
  * -> pembeli menekan "Pesanan Diterima" di Profil > Pesanan -> done.
- * Admin juga bisa menolak pesanan baru (new -> cancelled) atau mengoreksi status lewat "Ubah Status".
+ * Admin masih bisa membatalkan pesanan (to_pack -> cancelled), mis. stok ternyata habis.
  *
- * Hanya pesanan yang sudah dibayar (payment_status = paid) yang tampil di papan ini.
+ * Hanya pesanan yang sudah dibayar yang tampil di papan ini (payment_status = paid, atau refund_pending/refunded
+ * untuk pesanan yang sudah dibayar lalu dibatalkan pembeli; refund dana diproses manual lewat "Tandai Refund Selesai").
  */
 class OrderController extends Controller
 {
-    private const COURIERS = ['jne' => 'JNE Reguler', 'jnt' => 'J&T Express', 'sicepat' => 'SiCepat Reguler', 'gosend' => 'Instant Gosend'];
+    private const COURIERS = ['jne' => 'JNE Reguler'];
     private const TABS = [
-        'all' => 'Semua Pesanan', 'new' => 'Pesanan Baru', 'to_pack' => 'Perlu Diproses', 'ready' => 'Siap Dikirim',
+        'all' => 'Semua Pesanan', 'to_pack' => 'Perlu Diproses', 'ready' => 'Siap Dikirim',
         'shipping' => 'Dikirim', 'done' => 'Selesai', 'cancelled' => 'Dibatalkan',
     ];
     private const DATES = ['today' => 'Hari Ini', 'yesterday' => 'Kemarin', 'week' => '7 Hari Terakhir', 'month' => '30 Hari Terakhir'];
@@ -35,7 +41,6 @@ class OrderController extends Controller
     private const REJECT_REASONS = [
         'stock' => 'Stok produk habis / tidak tersedia',
         'address' => 'Alamat pengiriman tidak lengkap / tidak valid',
-        'suspect' => 'Pesanan mencurigakan / terindikasi spam',
         'request' => 'Permintaan pembatalan dari pembeli',
         'other' => 'Lainnya',
     ];
@@ -60,7 +65,21 @@ class OrderController extends Controller
 
     private function base()
     {
-        return Order::query()->where('payment_status', 'paid');
+        return Order::query()->whereIn('payment_status', Order::PAID_STATES);
+    }
+
+    /** Sidik jari papan pesanan (jumlah + waktu perubahan terakhir). Dipakai polling AJAX di papan admin. */
+    private function boardVersion(): string
+    {
+        $q = $this->base();
+
+        return md5($q->count() . '|' . $q->max('updated_at'));
+    }
+
+    /** AJAX: versi papan pesanan saat ini. */
+    public function sync()
+    {
+        return response()->json(['version' => $this->boardVersion()]);
     }
 
     public function index(Request $request)
@@ -98,7 +117,7 @@ class OrderController extends Controller
         return view('admin.orders.board', [
             'tabs' => self::TABS, 'couriers' => self::COURIERS, 'dates' => self::DATES,
             'rejectReasons' => self::REJECT_REASONS,
-            'statusOptions' => collect(self::STATUS)->except('new')->map(fn ($s) => $s[0])->all(),
+            'syncVersion' => $this->boardVersion(),
             'totalValue' => AdminFormat::rp($this->base()->where('status', '!=', 'cancelled')->sum('total')),
         ] + compact('orders', 'counts', 'tab'));
     }
@@ -116,71 +135,98 @@ class OrderController extends Controller
         ]);
     }
 
-    /** "Atur Pengiriman": to_pack -> ready. Pesanan ambil di toko tidak butuh kurir. */
-    public function ship(Request $request, int $order): RedirectResponse
+    /** "Siap Diambil": to_pack -> ready, khusus pesanan ambil di toko. Pesanan kurir langsung lewat "Kirim Pesanan". */
+    public function ship(int $order): RedirectResponse
     {
-        $o = $this->base()->with('items')->findOrFail($order);
-        $delivery = $o->shipping_method === 'delivery';
+        $o = $this->base()->findOrFail($order);
 
-        // Kurir dikunci sesuai pilihan sistem saat checkout (ongkirnya sudah dibayar pembeli).
-        // Admin hanya diminta memilih bila pesanan lama belum punya data kurir.
-        $needsCourier = $delivery && ! $o->courier;
-
-        $data = $request->validate([
-            'courier' => [$needsCourier ? 'required' : 'nullable', 'in:' . implode(',', array_keys(self::COURIERS))],
-            'resi' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-]+$/'],
-        ]);
-
-        if (! in_array($o->status, ['to_pack', 'ready'], true)) {
-            return back()->withErrors(['status' => 'Pesanan harus dikonfirmasi dulu sebelum pengiriman diatur.']);
+        if ($o->shipping_method !== 'pickup') {
+            return back()->withErrors(['status' => 'Pesanan yang dikirim lewat kurir diproses lewat tombol "Kirim Pesanan".']);
         }
 
-        $courier = $delivery ? ($o->courier ?: $data['courier']) : null;
+        if ($o->status !== 'to_pack') {
+            return back()->withErrors(['status' => 'Pesanan harus diterima dulu sebelum ditandai siap diambil.']);
+        }
 
         $o->forceFill([
             'status' => 'ready',
-            'courier' => $courier,
-            'tracking_number' => $delivery ? (isset($data['resi']) ? strtoupper($data['resi']) : $o->tracking_number) : null,
             'confirmed_at' => $o->confirmed_at ?? now(),
             'ready_at' => $o->ready_at ?? now(),
         ])->save();
 
-        $via = $delivery ? ' via ' . (self::COURIERS[$courier] ?? $courier) . ' dan ditandai Siap Dikirim' : ' ditandai Siap Diambil di toko';
-
-        return back()->with('success', "Pengiriman #{$o->order_number} diatur{$via}.");
+        return back()->with('success', "Pesanan #{$o->order_number} ditandai Siap Diambil di toko.");
     }
 
-    /** "Kirim Pesanan": ready -> shipping. Nomor resi dari kurir wajib diisi untuk pesanan yang dikirim. */
-    public function dispatch(Request $request, int $order): RedirectResponse
+    /**
+     * "Cetak Resi": nomor resi dibuat otomatis (Komerce bila API key diisi, bila tidak dibuat aplikasi),
+     * pesanan to_pack -> ready, lalu halaman label siap cetak ditampilkan. Aman dipanggil ulang (cetak ulang):
+     * resi yang sudah ada tidak dibuat lagi.
+     */
+    public function label(KomerceDeliveryService $komerce, int $order)
+    {
+        $o = $this->base()->with(['items', 'user'])->findOrFail($order);
+
+        if ($o->shipping_method !== 'delivery') {
+            return back()->withErrors(['status' => 'Pesanan ambil di toko tidak memakai resi.']);
+        }
+
+        if (! in_array($o->status, ['to_pack', 'ready', 'shipping'], true)) {
+            return back()->withErrors(['status' => 'Resi hanya bisa dicetak untuk pesanan yang sudah dibayar dan belum selesai.']);
+        }
+
+        if (! $o->tracking_number) {
+            try {
+                $awb = $komerce->isConfigured() ? $komerce->dispatch($o) : $komerce->generateLocal($o);
+            } catch (RuntimeException $e) {
+                return back()->withErrors(['status' => $e->getMessage()]);
+            } catch (ConnectionException) {
+                return back()->withErrors(['status' => 'Layanan kurir tidak dapat dihubungi. Coba lagi sebentar lagi.']);
+            }
+
+            $now = now();
+            $o->forceFill([
+                'tracking_number' => $awb,
+                'status' => $o->status === 'to_pack' ? 'ready' : $o->status,
+                'confirmed_at' => $o->confirmed_at ?? $now,
+                'ready_at' => $o->ready_at ?? $now,
+            ])->save();
+        }
+
+        $s = Setting::many(['store_name' => 'Umi Store', 'store_address' => '']);
+        $admin = \App\Models\User::where('role', 'admin')->orderBy('id')->first();
+
+        return view('admin.orders.label', [
+            'o' => $o,
+            'storeName' => $s['store_name'],
+            'storeAddress' => $s['store_address'] ?: 'Jl. Kenongo No.19, Krajan, Pringu, Kec. Bululawang, Kabupaten Malang, Jawa Timur 65171',
+            'storePhone' => $admin?->phone,
+            'weight' => (int) $o->items->sum(fn ($i) => max(1, (int) ($i->product?->weight ?: config('services.rajaongkir.default_weight', 300))) * (int) $i->quantity),
+        ]);
+    }
+
+    /** "Kirim Pesanan": ready -> shipping (barang diserahkan ke kurir). Resi harus sudah dicetak. */
+    public function dispatch(int $order): RedirectResponse
     {
         $o = $this->base()->findOrFail($order);
-
-        if ($o->status !== 'ready') {
-            return back()->withErrors(['status' => 'Hanya pesanan berstatus Siap Dikirim yang bisa diserahkan ke kurir.']);
-        }
 
         if ($o->shipping_method !== 'delivery') {
             return back()->withErrors(['status' => 'Pesanan ambil di toko tidak dikirim. Pembeli menandainya diterima saat mengambil barang.']);
         }
 
-        $data = $request->validate([
-            'resi' => ['required', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-]+$/'],
-        ], [
-            'resi.required' => 'Nomor resi wajib diisi sebelum pesanan dikirim.',
-            'resi.regex' => 'Nomor resi hanya boleh berisi huruf, angka, dan tanda hubung.',
-        ]);
+        if ($o->status === 'to_pack' || ! $o->tracking_number) {
+            return back()->withErrors(['status' => 'Cetak resi dulu sebelum pesanan dikirim.']);
+        }
 
-        $o->forceFill([
-            'status' => 'shipping',
-            'tracking_number' => strtoupper($data['resi']),
-            'confirmed_at' => $o->confirmed_at ?? now(),
-            'ready_at' => $o->ready_at ?? now(),
-            'shipped_at' => now(),
-        ])->save();
+        if ($o->status !== 'ready') {
+            return back()->withErrors(['status' => 'Hanya pesanan Siap Dikirim yang bisa dikirim.']);
+        }
 
-        return back()->with('success', "Pesanan #{$o->order_number} dikirim dengan resi " . strtoupper($data['resi']) . '. Pembeli kini melihat statusnya "Dikirim".');
+        $now = now();
+        $o->forceFill(['status' => 'shipping', 'shipped_at' => $now])->save();
+
+        return back()->with('success', "Pesanan #{$o->order_number} dikirim dengan resi {$o->tracking_number}. Pembeli kini melihat statusnya \"Dikirim\".");
     }
-    
+
     public function pickedUp(int $order): RedirectResponse
     {
         $o = $this->base()->findOrFail($order);
@@ -202,19 +248,6 @@ class OrderController extends Controller
         return back()->with('success', "Pesanan #{$o->order_number} sudah diambil pembeli dan ditandai Selesai.");
     }
 
-    public function accept(int $order): RedirectResponse
-    {
-        $o = $this->base()->findOrFail($order);
-
-        if ($o->status !== 'new') {
-            return back()->withErrors(['status' => 'Hanya pesanan baru yang bisa diterima.']);
-        }
-
-        $o->forceFill(['status' => 'to_pack', 'confirmed_at' => now()])->save();
-
-        return back()->with('success', "Pesanan #{$o->order_number} diterima dan dipindahkan ke status \"Perlu Dikemas\".");
-    }
-
     public function reject(Request $request, int $order): RedirectResponse
     {
         $data = $request->validate([
@@ -224,8 +257,8 @@ class OrderController extends Controller
 
         $o = $this->base()->with('items.product')->findOrFail($order);
 
-        if ($o->status !== 'new') {
-            return back()->withErrors(['status' => 'Hanya pesanan baru yang bisa ditolak.']);
+        if (! in_array($o->status, ['new', 'to_pack'], true)) {
+            return back()->withErrors(['status' => 'Pesanan yang sudah dikirim tidak bisa dibatalkan.']);
         }
 
         DB::transaction(function () use ($o, $data) {
@@ -236,50 +269,31 @@ class OrderController extends Controller
             . '. Stok sudah dikembalikan. Refund dana ke pembeli perlu diproses manual lewat dashboard Midtrans.');
     }
 
-    public function updateStatus(Request $request, int $order): RedirectResponse
+    /** Refund dana ke pembeli sudah ditransfer admin ke rekening yang diisi pembeli: refund_pending -> refunded. */
+    public function markRefunded(int $order): RedirectResponse
     {
-        $data = $request->validate([
-            'status' => 'required|in:' . implode(',', array_keys(self::STATUS)),
-        ]);
+        $result = DB::transaction(function () use ($order, $data) {
+            $o = $this->base()->lockForUpdate()->findOrFail($order);
 
-        // 'new' hanya bisa dicapai lewat alur pembayaran otomatis, bukan lewat pengubahan status manual.
-        if ($data['status'] === 'new') {
-            return back()->withErrors(['status' => 'Status "Menunggu Konfirmasi" tidak bisa diatur secara manual.']);
-        }
-
-        $o = $this->base()->with('items.product')->findOrFail($order);
-
-        if ($o->status === 'done') {
-            return back()->withErrors(['status' => 'Pesanan yang sudah selesai tidak bisa diubah lagi.']);
-        }
-
-        if ($o->status === 'cancelled') {
-            return back()->withErrors(['status' => 'Pesanan yang sudah dibatalkan tidak bisa diubah statusnya.']);
-        }
-
-        DB::transaction(function () use ($o, $data) {
-            $status = $data['status'];
-
-            if ($status === 'cancelled') {
-                $this->cancel($o, 'other', 'Dibatalkan manual oleh admin');
-
-                return;
+            if ($o->payment_status !== 'refund_pending') {
+                return [false, $o];
             }
 
-            $now = now();
-            $stamps = ['status' => $status];
-            $chain = ['to_pack' => ['confirmed_at'], 'ready' => ['confirmed_at', 'ready_at'],
-                'shipping' => ['confirmed_at', 'ready_at', 'shipped_at'],
-                'done' => ['confirmed_at', 'ready_at', 'shipped_at', 'completed_at', 'received_at']][$status];
+            $o->forceFill([
+                'payment_status' => 'refunded',
+                'refunded_at' => now(),
+            ])->save();
 
-            foreach ($chain as $col) {
-                $stamps[$col] = $o->{$col} ?? $now;
-            }
-
-            $o->forceFill($stamps)->save();
+            return [true, $o];
         });
 
-        return back()->with('success', "Status pesanan #{$o->order_number} diubah menjadi \"" . self::STATUS[$data['status']][0] . '".');
+        [$ok, $o] = $result;
+
+        if (! $ok) {
+            return back()->withErrors(['status' => 'Pesanan ini tidak sedang menunggu refund.']);
+        }
+
+        return back()->with('success', "Refund pesanan #{$o->order_number} ditandai selesai.");
     }
 
     /** Batalkan pesanan & kembalikan stok barangnya (hanya sekali, karena status cancelled tidak bisa diubah lagi). */
@@ -361,15 +375,22 @@ class OrderController extends Controller
             'pickup' => $o->shipping_method === 'pickup',
             'etd' => $o->shipping_etd,
             'paid_label' => $o->paid_at ? AdminFormat::datetime($o->paid_at) : '-',
+            'payment_status' => $o->payment_status,
+            'refund_pending' => $o->payment_status === 'refund_pending',
+            'refunded' => $o->payment_status === 'refunded',
+            'refund_url' => route('admin.orders.refunded', $o->id),
+            'refund_bank' => $o->refund_bank_name
+                ? "{$o->refund_bank_name} • {$o->refund_bank_account} a.n. {$o->refund_bank_holder}" : null,
+            'refund_reference' => $o->refund_reference,
+            'refunded_at_label' => $o->refunded_at ? AdminFormat::datetime($o->refunded_at) : null,
             'status' => $status, 'status_label' => $pickup && $status === 'ready' ? 'Siap Diambil' : self::STATUS[$status][0], 'status_tone' => self::STATUS[$status][1],
             'timeline' => collect($steps)->map(fn ($s) => [
                 'label' => $s[0], 'time' => AdminFormat::datetime($s[1] ?? $o->updated_at),
             ])->values()->all(),
             'ship_url' => route('admin.orders.ship', $o->id),
-            'accept_url' => route('admin.orders.accept', $o->id),
             'reject_url' => route('admin.orders.reject', $o->id),
-            'status_url' => route('admin.orders.status', $o->id),
             'dispatch_url' => route('admin.orders.dispatch', $o->id),
+            'label_url' => route('admin.orders.label', $o->id),
         ];
     }
 }

@@ -26,8 +26,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap"
           rel="stylesheet">
 
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"
-          rel="stylesheet">
+    <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
 
     <link rel="stylesheet" href="{{ asset('css/pengaturan.css') }}">
 @endpush
@@ -40,7 +39,6 @@
 
     @if (session('success'))
         <div class="settings-alert settings-alert-success" role="status">
-            <span class="material-symbols-outlined">check_circle</span>
             <span>{{ session('success') }}</span>
         </div>
     @endif
@@ -57,10 +55,6 @@
             <div class="settings-card-header">
 
                 <div class="settings-title-wrapper">
-
-                    <div class="settings-icon-box">
-                        <span class="material-symbols-outlined">badge</span>
-                    </div>
 
                     <div>
                         <h3>Informasi Profil & Kontak</h3>
@@ -107,7 +101,6 @@
                             class="btn-outline"
                             data-photo-upload
                         >
-                            <span class="material-symbols-outlined">upload</span>
                             Unggah Foto Baru
                         </button>
 
@@ -229,11 +222,7 @@
                 {{-- EMAIL --}}
                 <div class="verified-contact">
 
-                    <div class="contact-icon">
-                        <span class="material-symbols-outlined">mail</span>
-                    </div>
-
-                    <div class="contact-info">
+<div class="contact-info">
 
                         <div class="contact-title">
                             <strong>Email</strong>
@@ -257,11 +246,7 @@
                 {{-- NOMOR TELEPON --}}
                 <div class="verified-contact">
 
-                    <div class="contact-icon">
-                        <span class="material-symbols-outlined">phone</span>
-                    </div>
-
-                    <div class="contact-info">
+<div class="contact-info">
 
                         <div class="contact-title">
 
@@ -289,10 +274,6 @@
 
                     <div class="secure-note">
 
-                        <span class="material-symbols-outlined">
-                            lock
-                        </span>
-
                         <span>
                             Data Anda terlindungi 
                         </span>
@@ -304,7 +285,6 @@
                         class="btn-primary"
                         data-save-profile
                     >
-                        <span class="material-symbols-outlined">save</span>
                         Simpan Perubahan
                     </button>
 
@@ -329,12 +309,6 @@
 
                     <div class="settings-title-wrapper">
 
-                        <div class="settings-icon-box">
-                            <span class="material-symbols-outlined">
-                                security
-                            </span>
-                        </div>
-
                         <div>
                             <h3>Keamanan & Kata Sandi</h3>
                             <p>Pastikan akun Anda tetap aman.</p>
@@ -348,12 +322,6 @@
                 <div class="security-content">
 
     <div class="security-summary">
-        <div class="security-summary-icon">
-            <span class="material-symbols-outlined">
-                lock
-            </span>
-        </div>
-
         <div>
             <strong>Kata Sandi</strong>
             <p>
@@ -367,9 +335,6 @@
         class="security-change-btn"
         data-open-password-modal
     >
-        <span class="material-symbols-outlined">
-            lock_reset
-        </span>
         Ubah Kata Sandi
     </button>
 
@@ -387,12 +352,6 @@
                 <div class="settings-card-header">
 
                     <div class="settings-title-wrapper">
-
-                        <div class="settings-icon-box">
-                            <span class="material-symbols-outlined">
-                                location_on
-                            </span>
-                        </div>
 
                         <div>
                             <h3>Alamat Pengiriman</h3>
@@ -415,9 +374,7 @@
                                 class="address-edit-btn"
                                 data-open-address-modal
                             >
-                                <span class="material-symbols-outlined">
-                                    edit
-                                </span>
+                                <iconify-icon icon="lucide:pencil" width="18" height="18"></iconify-icon>
                                 Ubah Alamat
                             </button>
 
@@ -441,10 +398,6 @@
                         @if ($alamat['note'])
                             <div class="courier-note">
 
-                                <span class="material-symbols-outlined">
-                                    local_shipping
-                                </span>
-
                                 <span>
                                     Catatan kurir: {{ $alamat['note'] }}
                                 </span>
@@ -466,9 +419,7 @@
                             class="address-add-btn"
                             data-open-address-modal
                         >
-                            <span class="material-symbols-outlined">
-                                add_location_alt
-                            </span>
+                            <iconify-icon icon="lucide:plus" width="18" height="18"></iconify-icon>
                             Tambah Alamat
                         </button>
 
@@ -667,9 +618,7 @@
         data-password-toggle
         data-target="modal_current_password"
     >
-        <span class="material-symbols-outlined">
-            visibility
-        </span>
+        <iconify-icon icon="lucide:eye" width="20" height="20"></iconify-icon>
     </button>
 
 </div>
@@ -701,9 +650,7 @@
         data-password-toggle
         data-target="modal_new_password"
     >
-        <span class="material-symbols-outlined">
-            visibility
-        </span>
+        <iconify-icon icon="lucide:eye" width="20" height="20"></iconify-icon>
     </button>
 
 </div>
@@ -738,9 +685,7 @@
         data-password-toggle
         data-target="modal_password_confirmation"
     >
-        <span class="material-symbols-outlined">
-            visibility
-        </span>
+        <iconify-icon icon="lucide:eye" width="20" height="20"></iconify-icon>
     </button>
 
 </div>
@@ -755,10 +700,6 @@
                 @endforeach
 
                 <div class="password-modal-note">
-                    <span class="material-symbols-outlined">
-                        info
-                    </span>
-
                     <span>
                         Setelah kata sandi diubah, gunakan kata sandi baru
                         untuk login berikutnya.
@@ -885,9 +826,7 @@
                             data-password-toggle
                             data-target="email_password"
                         >
-                            <span class="material-symbols-outlined">
-                                visibility
-                            </span>
+                            <iconify-icon icon="lucide:eye" width="20" height="20"></iconify-icon>
                         </button>
 
                     </div>
@@ -902,10 +841,6 @@
                 @endforeach
 
                 <div class="account-modal-note">
-                    <span class="material-symbols-outlined">
-                        mail
-                    </span>
-
                     <span>
                         Setelah email diubah, gunakan email baru untuk login berikutnya.
                     </span>
@@ -1015,10 +950,6 @@
                 @endif
 
                 <div class="account-modal-note">
-                    <span class="material-symbols-outlined">
-                        phone
-                    </span>
-
                     <span>
                         Nomor ini juga dipakai sebagai kontak saat pesanan diproses.
                     </span>

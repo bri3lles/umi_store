@@ -142,31 +142,68 @@ function openCancelModal(orderId) {
         target.textContent = '#' + orderId;
     }
 
+    const acc = document.getElementById('cancelBankAccount');
+    if (acc) acc.value = '';
+
     openModal('cancelModal');
 
 }
 
 
-function submitCancelModal() {
+async function submitCancelModal() {
 
     if (!selectedCancelOrder) return;
 
-    const reason =
-        document.querySelector(
-            'input[name="cancel_reason"]:checked'
-        );
+    const order = orderData[selectedCancelOrder];
 
-    const reasonText =
-        reason ? reason.value : 'lainnya';
+    if (!order) return;
 
-    alert(
-        'Pembatalan pesanan #' +
-        selectedCancelOrder +
-        ' berhasil diajukan.\nAlasan: ' +
-        reasonText
-    );
+    const reason = document.querySelector('input[name="cancel_reason"]:checked');
 
-    closeAllModals();
+    const bankName = document.getElementById('cancelBankName');
+    const bankAccount = document.getElementById('cancelBankAccount');
+    const bankHolder = document.getElementById('cancelBankHolder');
+
+    const account = bankAccount ? bankAccount.value.trim() : '';
+    const holder = bankHolder ? bankHolder.value.trim() : '';
+
+    if (!/^[0-9]{6,20}$/.test(account)) {
+        alert('Nomor rekening hanya angka (6–20 digit).');
+        if (bankAccount) bankAccount.focus();
+        return;
+    }
+
+    if (!holder) {
+        alert('Nama pemilik rekening wajib diisi.');
+        if (bankHolder) bankHolder.focus();
+        return;
+    }
+
+    const body = new FormData();
+    body.append('reason', reason ? reason.value : 'lainnya');
+    body.append('bank_name', bankName ? bankName.value : '');
+    body.append('bank_account', account);
+    body.append('bank_holder', holder);
+
+    try {
+        const res = await fetch(order.urls.cancel, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+            body: body
+        });
+        const data = await res.json().catch(function () { return {}; });
+
+        if (!res.ok) {
+            const firstError = data.errors ? Object.values(data.errors)[0][0] : null;
+            alert(data.message && !data.errors ? data.message : (firstError || data.message || 'Gagal membatalkan pesanan.'));
+            return;
+        }
+
+        closeAllModals();
+        syncOrders(true);
+    } catch (e) {
+        alert('Koneksi bermasalah. Silakan coba lagi.');
+    }
 
 }
 
@@ -244,7 +281,8 @@ async function receiveOrder(orderId) {
             return;
         }
 
-        window.location.reload();
+        closeAllModals();
+        syncOrders(true);
     } catch (e) {
         alert('Koneksi bermasalah. Silakan coba lagi.');
     }
@@ -416,7 +454,8 @@ async function submitReviewModal() {
         }
 
         alert('Ulasan berhasil dikirim! Terima kasih.');
-        window.location.reload();
+        closeAllModals();
+        syncOrders(true);
     } catch (e) {
         alert('Koneksi bermasalah. Silakan coba lagi.');
     }
@@ -645,7 +684,6 @@ function submitReturnModal() {
 // FILTER STATUS PESANAN
 // ===============================
 const filterPills = document.querySelectorAll('.filter-pill');
-const orderCards = document.querySelectorAll('.order-card');
 const emptyOrders = document.getElementById('emptyOrders');
 const searchInput = document.getElementById('orderSearch');
 const sortSelect = document.getElementById('orderSort');
@@ -690,7 +728,7 @@ if (searchInput) {
 function applyOrderFilter() {
     let visibleCount = 0;
 
-    orderCards.forEach(card => {
+    document.querySelectorAll('.order-card').forEach(card => {
 
         // Ambil status dari data-status
         const cardStatus = (card.dataset.status || '').toLowerCase();
@@ -720,7 +758,7 @@ function applyOrderFilter() {
     // Empty state
     if (emptyOrders) {
         emptyOrders.style.display =
-            visibleCount === 0 ? 'flex' : 'none';
+            visibleCount === 0 ? 'block' : 'none';
     }
 }
 
@@ -886,3 +924,62 @@ function formatRupiah(number) {
         );
 
 }
+
+/* =========================================================
+   AJAX: SINKRONISASI STATUS PESANAN (dikemas / dikirim / selesai)
+   Cek ke server tiap beberapa detik; bila ada perubahan dari admin
+   (atau Midtrans), kartu pesanan diganti tanpa reload halaman.
+========================================================= */
+
+let syncVersion = (window.umiOrderConfig && window.umiOrderConfig.syncVersion) || '';
+let syncBusy = false;
+
+async function syncOrders(force) {
+    const cfg = window.umiOrderConfig || {};
+    if (!cfg.syncUrl || syncBusy) return;
+
+    // Jangan mengganggu pembeli yang sedang membuka modal / tab sedang tidak dilihat.
+    if (!force && (document.hidden || document.body.classList.contains('modal-open'))) return;
+
+    syncBusy = true;
+    try {
+        const res = await fetch(cfg.syncUrl + '?v=' + encodeURIComponent(force ? '' : syncVersion), {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        });
+        if (!res.ok) return;
+
+        const data = await res.json();
+        if (!data.changed) return;
+
+        syncVersion = data.version;
+
+        // Buang kartu lama (pesanan & pengembalian), lalu pasang yang baru dari server.
+        document.querySelectorAll('#ordersGrid .order-card').forEach(function (card) { card.remove(); });
+        document.getElementById('orderCards').innerHTML = data.html;
+        document.getElementById('returnCards').innerHTML = data.returns_html;
+
+        // Data untuk modal detail / ulasan / batal / retur ikut diperbarui.
+        Object.keys(orderData).forEach(function (k) { delete orderData[k]; });
+        Object.assign(orderData, data.orders);
+        Object.keys(returnData).forEach(function (k) { delete returnData[k]; });
+        Object.assign(returnData, data.returns);
+
+        // Angka di tombol "Semua Status (N)".
+        const pillAll = document.getElementById('pillAll');
+        if (pillAll) {
+            pillAll.textContent = 'Semua Status (' + document.querySelectorAll('#ordersGrid .order-card').length + ')';
+        }
+
+        applyOrderFilter();
+    } catch (e) {
+        // Koneksi putus sebentar: coba lagi di siklus berikutnya.
+    } finally {
+        syncBusy = false;
+    }
+}
+
+setInterval(syncOrders, 3000);
+document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) syncOrders();
+});

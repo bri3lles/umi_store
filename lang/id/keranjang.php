@@ -35,7 +35,7 @@ return [
     'shipping_modal_title' => 'Pilih Metode Pengiriman',
     'ship_to_address' => 'Dikirim ke Alamat',
     'recommended_badge' => 'Rekomendasi',
-    'ship_to_desc' => 'Estimasi tiba dalam 2-4 hari kerja menggunakan jaringan ekspedisi terpercaya (JNE, SiCepat, atau J&T Express).',
+    'ship_to_desc' => 'Estimasi tiba dalam 2-4 hari kerja menggunakan jaringan ekspedisi terpercaya (JNE).',
     'rate_from' => 'Tarif mulai',
     'all_indonesia' => 'Seluruh Indonesia',
     'pickup_store_title' => 'Ambil di Toko',

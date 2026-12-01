@@ -20,7 +20,7 @@
     {{-- FILTER STATUS - TENGAH --}}
     <div class="filter-pills">
 
-        <button type="button" class="filter-pill active" data-filter="all">
+        <button type="button" class="filter-pill active" data-filter="all" id="pillAll">
             Semua Status ({{ $cards->count() + $returns->count() }})
         </button>
 
@@ -66,14 +66,18 @@
 
 
         {{-- Pesanan asli dari database (sudah dibayar); status mengikuti papan pesanan admin. --}}
-        @foreach ($cards as $c)
-            @include('profile._order-card', ['c' => $c])
-        @endforeach
+        <div id="orderCards" style="display: contents">
+            @foreach ($cards as $c)
+                @include('profile._order-card', ['c' => $c])
+            @endforeach
+        </div>
 
         {{-- Pengajuan retur / refund asli dari database. --}}
-        @foreach ($returns as $r)
-            @include('profile._return-card', ['r' => $r])
-        @endforeach
+        <div id="returnCards" style="display: contents">
+            @foreach ($returns as $r)
+                @include('profile._return-card', ['r' => $r])
+            @endforeach
+        </div>
 
     </div>
 
@@ -82,17 +86,14 @@
     <div
         class="empty-state"
         id="emptyOrders"
-        style="display:none;">
+        style="display:none;background:none;border:0;padding:64px 20px;">
 
-        <span class="material-symbols-outlined">
-            folder_open
-        </span>
 
-        <h3>Pesanan tidak ditemukan</h3>
+        <h3 style="color:#002D72;margin-bottom:7px;">Pesanan tidak ditemukan</h3>
 
-        <p>
-            Belum ada pesanan yang sesuai dengan pencarian kamu.
-        </p>
+        <p>Belum ada pesanan yang sesuai dengan pencarian kamu.</p>
+
+        <a href="{{ route('katalog') }}" style="display:inline-flex;margin-top:18px;padding:11px 18px;border-radius:10px;background:#002D72;color:#fff;text-decoration:none;font-weight:600;">Lihat Katalog</a>
 
     </div>
 
@@ -139,8 +140,8 @@
                 <i class="fa-solid fa-circle-info"></i>
 
                 <span>
-                    Voucher atau promo yang digunakan akan dikembalikan
-                    sesuai ketentuan Umi Store.
+                    Dana pesanan akan dikembalikan oleh toko ke rekening
+                    yang kamu isi di bawah setelah pesanan dibatalkan.
                 </span>
 
             </div>
@@ -176,6 +177,25 @@
                     Lainnya / perubahan rencana
                 </label>
 
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="cancelBankName">Bank / E-wallet Tujuan Refund</label>
+                <select id="cancelBankName" class="form-input">
+                    @foreach (\App\Models\Order::REFUND_BANKS as $bank)
+                        <option>{{ $bank }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="cancelBankAccount">Nomor Rekening / E-wallet</label>
+                <input type="text" id="cancelBankAccount" class="form-input" inputmode="numeric" maxlength="20" placeholder="Hanya angka" autocomplete="off">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="cancelBankHolder">Nama Pemilik Rekening</label>
+                <input type="text" id="cancelBankHolder" class="form-input" maxlength="60" value="{{ $user->name }}" autocomplete="off">
             </div>
 
         </div>
@@ -600,7 +620,11 @@
 <script>
     window.umiOrders = @json($cards->keyBy('number'));
     window.umiReturns = @json($returns->keyBy('id'));
-    window.umiOrderConfig = { csrfToken: @json(csrf_token()) };
+    window.umiOrderConfig = {
+        csrfToken: @json(csrf_token()),
+        syncUrl: @json(route('profile.pesanan.sync')),
+        syncVersion: @json($syncVersion),
+    };
 </script>
 <script src="{{ asset('js/pesanan.js') }}"></script>
 

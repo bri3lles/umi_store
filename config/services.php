@@ -46,15 +46,36 @@ return [
         // ID tujuan (kecamatan/kelurahan) toko versi Komerce, cari: php artisan rajaongkir:cari "Bululawang"
         'origin' => env('RAJAONGKIR_ORIGIN', env('RAJAONGKIR_ORIGIN_ID')),
         // Kurir yang dibandingkan (kode dipisah titik dua). Yang termurah ditampilkan ke pembeli.
-        'couriers' => env('RAJAONGKIR_COURIERS', env('RAJAONGKIR_COURIER', 'jne:sicepat:jnt')),
+        'couriers' => env('RAJAONGKIR_COURIERS', env('RAJAONGKIR_COURIER', 'jne')),
         // Berat cadangan (gram) per produk bila berat produk belum diisi admin.
         'default_weight' => (int) env('RAJAONGKIR_DEFAULT_WEIGHT', 300),
+    ],
+
+    // Komerce Delivery/Order API: membuat order kurir + minta jemput, hasilnya nomor resi (AWB) resmi.
+    // Key BERBEDA dari RajaOngkir (ongkir): ambil di https://collaborator.komerce.id > API Key (Delivery).
+    'komerce' => [
+        'api_key' => env('KOMERCE_DELIVERY_API_KEY'),
+        // Sandbox: https://api-sandbox.collaborator.komerce.id  (tidak membuat pengiriman sungguhan, hanya JNE & Ninja)
+        'base_url' => env('KOMERCE_DELIVERY_BASE_URL', 'https://api.collaborator.komerce.id'),
+        'pickup_vehicle' => env('KOMERCE_PICKUP_VEHICLE', 'Motor'), // Motor | Mobil | Truk
+        // Cadangan bila Pengaturan Akun admin belum memuat telepon/email/alamat toko.
+        'shipper_phone' => env('KOMERCE_SHIPPER_PHONE'),
+        'shipper_email' => env('KOMERCE_SHIPPER_EMAIL'),
+        'shipper_address' => env('KOMERCE_SHIPPER_ADDRESS', 'Jl. Kenongo No.19, Krajan, Pringu, Bululawang, Malang'),
+        // Dimensi cadangan (cm) bila produk belum punya panjang/lebar/tinggi.
+        'default_dimension' => ['length' => 25, 'width' => 20, 'height' => 5],
     ],
 
     'midtrans' => [
         'server_key' => env('MIDTRANS_SERVER_KEY'),
         'client_key' => env('MIDTRANS_CLIENT_KEY'),
         'is_production' => env('MIDTRANS_IS_PRODUCTION', false),
+    ],
+
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
 
 ];

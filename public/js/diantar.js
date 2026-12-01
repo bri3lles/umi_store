@@ -146,7 +146,7 @@
         if (!modal) return;
         const heading = document.getElementById('addressModalHeading');
         if (heading) heading.textContent = address ? 'Ubah Alamat Pengiriman' : 'Tambah Alamat Pengiriman';
-        document.getElementById('editPhone').value = address?.phone || '';
+        document.getElementById('editPhone').value = address?.phone || window.umiCheckoutConfig.accountPhone || '';
         document.getElementById('editStreet').value = address?.address || '';
         document.getElementById('editNote').value = address?.note || '';
         document.getElementById('editDestination').value = address?.destination_label || '';

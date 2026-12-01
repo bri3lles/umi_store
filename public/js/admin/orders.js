@@ -1,12 +1,90 @@
 (() => {
     const $ = (s, c = document) => c.querySelector(s);
+    const $$ = (s, c = document) => [...c.querySelectorAll(s)];
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const shipModal = $('[data-modal="ship"]'), detailModal = $('[data-modal="detail"]');
-    const acceptModal = $('[data-modal="accept"]'), rejectModal = $('[data-modal="reject"]'), statusModal = $('[data-modal="status"]');
+    const detailModal = $('[data-modal="detail"]');
+    const rejectModal = $('[data-modal="reject"]');
     const dispatchModal = $('[data-modal="dispatch"]');
-    if (!shipModal) return;
+    const refundModal = $('[data-modal="refund"]');
+    if (!dispatchModal) return;
 
-    const STORE_ADDRESS = 'Jl. Riau No. 88, Citarum, Kec. Bandung Wetan, Kota Bandung, Jawa Barat 40115';
+    /* =========================================================
+       AJAX: aksi admin tanpa reload + sinkronisasi otomatis
+       - submit form aksi (/admin/orders/...) dikirim lewat fetch
+       - papan (ringkasan + tabel + pagination) diganti dari HTML balasan
+       - tiap beberapa detik cek perubahan (pesanan baru, pembeli menekan
+         "Diterima"/"Batalkan", notifikasi Midtrans) dan segarkan papan
+    ========================================================= */
+    const root = $('.op');
+    let boardVersion = root?.dataset.syncVersion || null;
+    let flashTimer;
+
+    const swap = (sel, doc) => {
+        const cur = $(sel), next = doc.querySelector(sel);
+        if (cur && next) cur.replaceWith(next);
+    };
+
+    function showFlash(doc) {
+        const box = $('#op-flash');
+        if (!box) return;
+        const msg = doc.querySelector('.admin-content > .alert, .op > .alert, #op-flash .alert');
+        box.innerHTML = msg ? msg.outerHTML : '';
+        clearTimeout(flashTimer);
+        if (msg) flashTimer = setTimeout(() => { box.innerHTML = ''; }, 6000);
+    }
+
+    function applyDoc(doc, withFlash) {
+        swap('.op-summary', doc);   // kartu angka ringkasan
+        swap('#op-list', doc);      // tabel + pagination
+        // angka di dropdown filter status, mis. "Pesanan Baru (3)"
+        const next = doc.querySelectorAll('select[name="tab"] option');
+        $$('select[name="tab"] option').forEach((opt, i) => { if (next[i]) opt.textContent = next[i].textContent; });
+        if (withFlash) showFlash(doc);
+    }
+
+    const parse = (html) => new DOMParser().parseFromString(html, 'text/html');
+
+    async function refreshBoard() {
+        const res = await fetch(location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
+        if (res.ok) applyDoc(parse(await res.text()), false);
+    }
+
+    document.addEventListener('submit', async (e) => {
+        const form = e.target;
+        // e.defaultPrevented: hormati confirm() pada onsubmit bawaan (Siap Diambil / Selesai)
+        if (e.defaultPrevented || form.method.toLowerCase() !== 'post' || !form.action.includes('/admin/orders/') || form.target === '_blank') return;
+        e.preventDefault();
+
+        const btn = form.querySelector('[type="submit"]');
+        if (btn) btn.disabled = true;
+
+        try {
+            const res = await fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form),          // sudah memuat _token dari @csrf
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',        // redirect back() diikuti otomatis -> HTML papan terbaru
+            });
+            document.querySelectorAll('.modal.is-open').forEach((m) => m.classList.remove('is-open'));
+            applyDoc(parse(await res.text()), true);
+            boardVersion = null;                    // jadikan baseline baru pada polling berikutnya
+        } catch (err) {
+            form.submit();                          // koneksi gagal: kembali ke cara lama (reload)
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
+    setInterval(async () => {
+        if (!root || document.hidden || document.querySelector('.modal.is-open')) return;
+        try {
+            const res = await fetch(root.dataset.syncUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            if (!res.ok) return;
+            const { version } = await res.json();
+            if (boardVersion !== null && version !== boardVersion) await refreshBoard();
+            boardVersion = version;
+        } catch (err) { /* coba lagi di siklus berikutnya */ }
+    }, 2000); // polling ringan (hanya count + max(updated_at)); papan baru dimuat ulang bila versi berubah
 
     document.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-order-action]');
@@ -15,42 +93,26 @@
         const o = JSON.parse(row.dataset.order);
 
         switch (btn.dataset.orderAction) {
-            case 'ship':
-                $('[data-sh-order]', shipModal).textContent = o.no;
-                $('[data-sh-buyer]', shipModal).textContent = o.buyer;
-                $('[data-sh-form]', shipModal).action = o.ship_url;
-                {
-                    const missing = !o.pickup && o.courier === '-';
-                    const select = $('[name="courier"]', shipModal);
-                    $('[data-sh-courier]', shipModal).value = o.courier;
-                    $('[data-sh-locked]', shipModal).hidden = missing;
-                    $('[data-sh-choose]', shipModal).hidden = !missing;
-                    select.disabled = !missing;
-                    select.value = '';
-                }
-                shipModal.classList.add('is-open');
-                break;
             case 'dispatch':
                 $('[data-dp-order]', dispatchModal).textContent = o.no;
                 $('[data-dp-buyer]', dispatchModal).textContent = o.buyer;
                 $('[data-dp-courier]', dispatchModal).textContent = o.courier;
+                $('[data-dp-resi]', dispatchModal).textContent = o.resi || '-';
                 $('[data-dp-form]', dispatchModal).action = o.dispatch_url;
-                $('[name="resi"]', dispatchModal).value = o.resi || '';
                 dispatchModal.classList.add('is-open');
-                $('[name="resi"]', dispatchModal).focus();
+                break;
+            case 'refund':
+                $('[data-rf-order]', refundModal).textContent = o.no;
+                $('[data-rf-total]', refundModal).textContent = o.total_label;
+                $('[data-rf-buyer]', refundModal).textContent = o.buyer;
+                $('[data-rf-bank]', refundModal).textContent = o.refund_bank || 'Pembeli belum mengisi rekening (pesanan lama). Hubungi pembeli.';
+                $('[data-rf-form]', refundModal).action = o.refund_url;
+                $('[data-rf-form]', refundModal).reset();
+                refundModal.classList.add('is-open');
                 break;
             case 'detail':
                 fillDetail(o);
                 detailModal.classList.add('is-open');
-                break;
-            case 'print':
-                printLabel(o);
-                break;
-            case 'accept':
-                $('[data-ac-order]', acceptModal).textContent = o.no;
-                $('[data-ac-buyer]', acceptModal).textContent = o.buyer;
-                $('[data-ac-form]', acceptModal).action = o.accept_url;
-                acceptModal.classList.add('is-open');
                 break;
             case 'reject':
                 $('[data-rj-order]', rejectModal).textContent = o.no;
@@ -58,13 +120,6 @@
                 $('[data-rj-form]', rejectModal).action = o.reject_url;
                 $('[data-rj-form]', rejectModal).reset();
                 rejectModal.classList.add('is-open');
-                break;
-            case 'status':
-                $('[data-st-order]', statusModal).textContent = o.no;
-                $('[data-st-buyer]', statusModal).textContent = o.buyer;
-                $('[data-st-form]', statusModal).action = o.status_url;
-                $('[name="status"]', statusModal).value = o.status;
-                statusModal.classList.add('is-open');
                 break;
         }
     });
@@ -98,39 +153,4 @@
             </div>`;
     }
 
-    function printLabel(o) {
-        const w = window.open('', '_blank', 'width=480,height=720');
-        if (!w) { alert('Pop-up diblokir browser. Izinkan pop-up untuk mencetak resi.'); return; }
-        const items = o.items.map((i) => `<li>${esc(i.name)} <span>(${esc(i.variant)}) × ${i.qty}</span></li>`).join('');
-        const resi = o.resi ? esc(o.resi) : '<span class="none">Belum ada nomor resi</span>';
-        w.document.write(`<!doctype html><meta charset="utf-8"><title>Resi ${esc(o.no)}</title>
-            <style>
-                @page{size:A6;margin:8mm}
-                *{box-sizing:border-box}
-                body{font-family:Inter,Arial,sans-serif;margin:0;padding:16px;color:#101828;font-size:13px}
-                .label{border:2px solid #101828;border-radius:6px;padding:14px}
-                .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-                h2{margin:0;font-size:18px}
-                .svc{font-size:12px;color:#475467}
-                .resi{margin:12px 0;padding:10px;border:1px dashed #101828;text-align:center;font-size:22px;font-weight:700;letter-spacing:.06em;word-break:break-all}
-                .none{font-size:13px;font-weight:500;letter-spacing:0;color:#B42318}
-                hr{border:0;border-top:1px dashed #98A2B3;margin:12px 0}
-                p{margin:0;line-height:1.5}
-                .k{display:block;margin-bottom:2px;color:#475467;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
-                ul{margin:4px 0 0;padding-left:18px;line-height:1.5}
-                li span{color:#475467}
-                .no{font-size:12px;color:#475467}
-            </style>
-            <div class="label">
-                <div class="top"><div><h2>${esc(o.courier)}</h2><div class="svc">${o.etd ? 'Estimasi ' + esc(o.etd) : ''}</div></div>
-                    <div class="no">${esc(o.no)}</div></div>
-                <div class="resi">${resi}</div>
-                <p><span class="k">Penerima</span><b>${esc(o.buyer)}</b> • ${esc(o.phone)}<br>${esc(o.address)}<br>${esc(o.area)}</p><hr>
-                <p><span class="k">Pengirim</span>Umi Store Busana Muslim &amp; Hijab<br>${esc(STORE_ADDRESS)}</p><hr>
-                <p><span class="k">Isi paket (${o.qty} barang)</span></p><ul>${items}</ul>
-            </div>`);
-        w.document.close();
-        w.focus();
-        setTimeout(() => w.print(), 250);
-    }
 })();

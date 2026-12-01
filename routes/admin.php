@@ -40,13 +40,14 @@ Route::middleware(['auth', 'can:admin', AdminLocale::class])
         Route::post('stock/{item}/adjust', [StockController::class, 'adjust'])->name('stock.adjust');
 
         Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
+        Route::get('orders/sync', [OrderController::class, 'sync'])->name('orders.sync'); // AJAX polling
         Route::get('orders/{order}', [OrderController::class, 'show'])->whereNumber('order')->name('orders.show');
         Route::post('orders/{order}/picked-up', [OrderController::class, 'pickedUp'])->name('orders.pickedup');
         Route::post('orders/{order}/ship', [OrderController::class, 'ship'])->name('orders.ship');
+        Route::post('orders/{order}/label', [OrderController::class, 'label'])->name('orders.label');
         Route::post('orders/{order}/dispatch', [OrderController::class, 'dispatch'])->name('orders.dispatch');
-        Route::post('orders/{order}/accept', [OrderController::class, 'accept'])->name('orders.accept');
         Route::post('orders/{order}/reject', [OrderController::class, 'reject'])->name('orders.reject');
-        Route::post('orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status');
+        Route::post('orders/{order}/refunded', [OrderController::class, 'markRefunded'])->name('orders.refunded');
 
         Route::get('returns', [ReturnController::class, 'index'])->name('returns.index');
         Route::post('returns/{retur}/{action}', [ReturnController::class, 'act'])

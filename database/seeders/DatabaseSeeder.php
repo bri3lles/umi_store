@@ -7,17 +7,15 @@ use Illuminate\Database\Seeder;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Data awal: akun admin + 14 produk dummy (foto & detail). Tanpa pesanan/ulasan dummy.
-     * Data contoh pesanan/ulasan/retur (opsional, untuk mencoba panel admin):
-     *   php artisan db:seed --class=DemoDataSeeder
+     * Data awal: hanya akun admin. Produk diunggah sendiri lewat panel admin (Produk > Tambah Produk).
+     * Data contoh (opsional, jangan dipakai di toko asli), jalankan manual bila perlu:
+     *   php artisan db:seed --class=ProductDummySeeder   (14 produk dummy)
+     *   php artisan db:seed --class=DemoDataSeeder       (pesanan/ulasan/retur contoh)
      */
     public function run(): void
     {
         $this->call([
             AdminUserSeeder::class,
-            ProductDummySeeder::class, // 14 produk (7 kategori x 2) + varian + foto + detail
-            // ReviewDummySeeder dimatikan: seeder ini membuat pesanan dummy (UMI-DEMO-REVIEW-*) supaya ada ulasan.
-            // Jalankan manual bila perlu: php artisan db:seed --class=ReviewDummySeeder
         ]);
     }
 }

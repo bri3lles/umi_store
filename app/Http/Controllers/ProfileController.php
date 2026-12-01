@@ -16,13 +16,72 @@ class ProfileController extends Controller
     }
 
 
+    /** Query dasar pesanan milik pembeli yang sudah dibayar (dipakai halaman & endpoint sync). */
+    private function ordersQuery(int $userId)
+    {
+        return \App\Models\Order::where('user_id', $userId)
+            ->whereIn('payment_status', \App\Models\Order::PAID_STATES);
+    }
+
+    /**
+     * "Sidik jari" halaman Profil > Pesanan: berubah bila ada pesanan baru, status pesanan berubah,
+     * admin membalas ulasan, atau status retur berubah.
+     */
+    private function ordersVersion(int $userId): string
+    {
+        $o = $this->ordersQuery($userId);
+        $rv = \App\Models\Review::where('user_id', $userId);
+        $rt = \App\Models\ReturnRequest::where('user_id', $userId);
+
+        return md5(implode('|', [
+            $o->count(), $o->max('updated_at'),
+            $rv->count(), $rv->max('updated_at'),
+            $rt->count(), $rt->max('updated_at'),
+        ]));
+    }
+
+    /**
+     * AJAX: dipanggil berkala oleh halaman Profil > Pesanan.
+     * Bila versi sama -> {changed:false}. Bila beda -> kirim kartu pesanan & retur terbaru (HTML) + data modal.
+     */
+    public function pesananSync(Request $request)
+    {
+        $userId = $request->user()->id;
+        $version = $this->ordersVersion($userId);
+
+        if ($request->query('v') === $version) {
+            return response()->json(['changed' => false]);
+        }
+
+        $cards = $this->ordersQuery($userId)
+            ->with(['items.product', 'reviews', 'returns'])
+            ->latest()->get()
+            ->map(fn ($o) => \App\Support\OrderView::profile($o))
+            ->values();
+
+        $returns = \App\Models\ReturnRequest::where('user_id', $userId)
+            ->with(['order', 'product'])
+            ->latest()->get()
+            ->map(fn ($r) => \App\Support\ReturnView::card($r))
+            ->values();
+
+        return response()->json([
+            'changed' => true,
+            'version' => $version,
+            'html' => $cards->map(fn ($c) => view('profile._order-card', ['c' => $c, 'user' => $request->user()])->render())->implode(''),
+            'orders' => $cards->keyBy('number'),
+            'returns_html' => $returns->map(fn ($r) => view('profile._return-card', ['r' => $r])->render())->implode(''),
+            'returns' => $returns->keyBy('id'),
+        ]);
+    }
+
     public function pesanan()
     {
         $user = auth()->user();
 
         // Hanya pesanan yang sudah dibayar. Status-nya sama dengan papan pesanan admin.
         $cards = \App\Models\Order::where('user_id', $user->id)
-            ->where('payment_status', 'paid')
+            ->whereIn('payment_status', \App\Models\Order::PAID_STATES)
             ->with(['items.product', 'reviews', 'returns'])
             ->latest()
             ->get()
@@ -37,7 +96,9 @@ class ProfileController extends Controller
             ->map(fn ($r) => \App\Support\ReturnView::card($r))
             ->values();
 
-        return view('profile.pesanan', compact('user', 'cards', 'returns'));
+        $syncVersion = $this->ordersVersion($user->id);
+
+        return view('profile.pesanan', compact('user', 'cards', 'returns', 'syncVersion'));
     }
 
     /** Pembeli menandai pesanan yang dikirim sebagai diterima -> Selesai (terlihat di papan admin). */
@@ -61,6 +122,48 @@ class ProfileController extends Controller
             'completed_at' => $now,
             'received_at' => $now,
         ])->save();
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Pembeli membatalkan pesanan yang sudah dibayar tetapi belum dikirim (status new/to_pack). Refund diproses admin. */
+    public function cancelOrder(Request $request, \App\Models\Order $order)
+    {
+        abort_unless($order->user_id === $request->user()->id, 403);
+
+        $reasons = [
+            'alamat' => 'Ingin mengubah alamat pengiriman',
+            'varian' => 'Ingin mengubah warna / ukuran',
+            'promo' => 'Menemukan promo yang lebih hemat',
+            'metode' => 'Ingin mengganti metode pembayaran',
+            'lainnya' => 'Lainnya / perubahan rencana',
+        ];
+
+        $data = $request->validate(
+            [
+                'reason' => ['required', Rule::in(array_keys($reasons))],
+                'bank_name' => ['required', Rule::in(\App\Models\Order::REFUND_BANKS)],
+                'bank_account' => ['required', 'regex:/^[0-9]{6,20}$/'],
+                'bank_holder' => ['required', 'string', 'max:60'],
+            ],
+            [
+                'reason.required' => 'Pilih alasan pembatalan.',
+                'reason.in' => 'Alasan pembatalan tidak valid.',
+                'bank_name.required' => 'Pilih bank tujuan refund.',
+                'bank_name.in' => 'Bank tujuan refund tidak valid.',
+                'bank_account.required' => 'Nomor rekening wajib diisi untuk refund.',
+                'bank_account.regex' => 'Nomor rekening hanya angka (6–20 digit).',
+                'bank_holder.required' => 'Nama pemilik rekening wajib diisi.',
+            ]
+        );
+
+        $bank = ['name' => $data['bank_name'], 'account' => $data['bank_account'], 'holder' => trim($data['bank_holder'])];
+
+        if (! $order->cancelByBuyer($reasons[$data['reason']], $bank)) {
+            return response()->json([
+                'message' => 'Pesanan ini sudah tidak bisa dibatalkan karena statusnya telah berubah (mungkin sudah dikirim toko). Muat ulang halaman untuk melihat status terbaru.',
+            ], 422);
+        }
 
         return response()->json(['ok' => true]);
     }
@@ -125,7 +228,7 @@ class ProfileController extends Controller
         $user = auth()->user();
 
         $wishlist = \App\Models\Wishlist::where('user_id', $user->id)
-            ->with('product')->latest()->get()
+            ->with(['product' => fn ($q) => $q->withAvg('reviews', 'rating')->withCount('reviews')])->latest()->get()
             ->filter(fn ($w) => $w->product && $w->product->active)
             ->map(fn ($w) => $w->product)->values();
 

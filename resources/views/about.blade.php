@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tentang Kami - Umi Store</title>
+    <title>Tentang Kami - {{ $storeName }}</title>
     <!-- FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- CSS Utama & CSS Khusus About -->
@@ -18,7 +18,12 @@
     <!-- ================= HERO SECTION FULL WIDTH ================= -->
     <section class="about-hero-full">
         <div class="about-hero-inner">
-            <span class="hero-badge-pill">Umi Store Official</span>
+            <div class="hero-badges">
+                <span class="hero-badge-pill"><span data-store-name>{{ $storeName }}</span> Official</span>
+                <span class="hero-badge-pill store-status {{ $isOpen ? 'is-open' : 'is-closed' }}" data-store-status>
+                    <i class="store-status__dot"></i><span data-store-status-text>{{ $isOpen ? 'Toko Buka' : 'Toko Tutup' }}</span>
+                </span>
+            </div>
             <h1>Pusat Busana Berkualitas di Bululawang</h1>
             <p>
                 Pusat perbelanjaan pakaian pria dan wanita terlengkap di Bululawang, Malang. Kami hadir untuk memenuhi kebutuhan busana harian keluarga Anda dengan produk berkualitas tinggi, nyaman, dan harga yang bersahabat.
@@ -50,7 +55,7 @@
                             <div class="icon-box"><i class="fa-solid fa-map-location-dot"></i></div>
                             <div>
                                 <strong>Alamat Lengkap:</strong>
-                                <p>{{ $storeAddress }}</p>
+                                <p data-store-address>{{ $storeAddress }}</p>
                             </div>
                         </div>
 
@@ -58,7 +63,7 @@
                             <div class="icon-box"><i class="fa-solid fa-clock"></i></div>
                             <div>
                                 <strong>Jam Layanan:</strong>
-                                <p>Senin – Minggu: <strong>{{ $openTime }} - {{ $closeTime }} WIB</strong></p>
+                                <p>Senin – Minggu: <span data-store-hours>{{ $openTime }} - {{ $closeTime }} WIB</span></p>
                             </div>
                         </div>
 
@@ -66,14 +71,18 @@
                             <div class="icon-box" style="background: #fef3c7; color: #d97706;"><i class="fa-solid fa-star"></i></div>
                             <div>
                                 <strong>Reputasi & Ulasan:</strong>
-                                <p>Rating 4.0 / 5.0 dari ratusan pelanggan di Google Maps</p>
+                                @if ($reviewStats['total'] > 0)
+                                    <p>Rating {{ number_format($reviewStats['avg'], 1) }} / 5.0 dari {{ number_format($reviewStats['total'], 0, ',', '.') }} ulasan pelanggan</p>
+                                @else
+                                    <p>Belum ada ulasan pelanggan.</p>
+                                @endif
                             </div>
                         </div>
                     </div>
 
                     <!-- Tombol Navigasi / Chat -->
                     <div class="flat-action-buttons">
-                        <a href="https://www.google.com/maps/search/?api=1&query={{ urlencode($storeAddress) }}" target="_blank" rel="noopener" class="btn-flat-route">
+                        <a href="https://www.google.com/maps/search/?api=1&query={{ urlencode($mapQuery) }}" target="_blank" rel="noopener" class="btn-flat-route" data-store-route>
                             <i class="fa-solid fa-diamond-turn-right"></i> Buka Rute Google Maps
                         </a>
                     </div>
@@ -82,8 +91,8 @@
                 <!-- Kolom Kanan: Peta Google Maps (Clean tanpa card putih) -->
                 <div class="flat-map-side">
                     <div class="map-wrapper-clean">
-                        <iframe 
-                            src="https://maps.google.com/maps?q={{ urlencode($storeAddress) }}&output=embed" 
+                        <iframe data-store-map data-query="{{ $mapQuery }}" 
+                            src="https://maps.google.com/maps?q={{ urlencode($mapQuery) }}&z=17&output=embed" 
                             allowfullscreen="" 
                             loading="lazy" 
                             referrerpolicy="no-referrer-when-downgrade"
@@ -125,6 +134,6 @@
     <!-- ================= FOOTER ================= -->
     @include('partials.footer')
 
-    <script src="{{ asset('js/about.js') }}"></script>
+    <script src="{{ asset('js/about.js') }}?v={{ filemtime(public_path('js/about.js')) }}" data-info-url="{{ route('about.info') }}"></script>
 </body>
 </html>

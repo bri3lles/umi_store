@@ -22,6 +22,21 @@ class Review extends Model
         ];
     }
 
+    /**
+     * Ringkasan rating untuk halaman publik (Tentang). Sama dengan yang dilihat pembeli di halaman produk:
+     * hanya ulasan yang tidak disembunyikan admin (visible = true).
+     */
+    public static function publicSummary(): array
+    {
+        $q = static::where('visible', true);
+        $total = (clone $q)->count();
+
+        return [
+            'avg' => $total ? round((float) (clone $q)->avg('rating'), 1) : 0.0,
+            'total' => $total,
+        ];
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

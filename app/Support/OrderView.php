@@ -44,7 +44,7 @@ class OrderView
         $pickup = $o->shipping_method === 'pickup';
 
         if ($o->status === 'cancelled') {
-            return [$o->payment_status === 'paid' ? 'Dibatalkan' : 'Tidak dibayar', 'off', 0];
+            return [in_array($o->payment_status, Order::PAID_STATES, true) ? 'Dibatalkan' : 'Tidak dibayar', 'off', 0];
         }
         if ($o->payment_status !== 'paid') {
             return ['Menunggu pembayaran', 'wait', 0];
@@ -142,8 +142,11 @@ class OrderView
             'return_deadline' => ($d = ReturnRules::deadline($o)) ? self::tgl($d, false) : null,
             'return_url' => route('retur.index', ['order' => $o->order_number]),
             'avg_rating' => $reviewedItems->isNotEmpty() ? round($reviewedItems->avg(fn ($i) => $i['review']['rating']), 1) : null,
+            'can_cancel' => in_array($o->status, ['new', 'to_pack'], true) && $o->payment_status === 'paid',
+            'cancelled_by_request' => $o->status === 'cancelled' && $o->reject_reason === 'request',
             'urls' => [
                 'receive' => route('profile.pesanan.receive', $o->id),
+                'cancel' => route('profile.pesanan.batal', $o->id),
                 'review' => route('profile.pesanan.review', $o->id),
             ],
         ];

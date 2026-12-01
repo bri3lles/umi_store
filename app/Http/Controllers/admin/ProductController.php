@@ -27,10 +27,9 @@ class ProductController extends Controller
         'Dusty Pink' => '#D98A9A', 'Sage Green' => '#8FA98A', 'Mocca Warm' => '#8B6B5A', 'Navy' => '#1E2A78',
         'Hitam Jetblack' => '#111827', 'Maroon' => '#7A1F2B', 'Olive' => '#6B7A3A', 'Cream' => '#E8D9B5',
     ];
+    // Toko hanya memakai JNE (sama dengan RAJAONGKIR_COURIERS=jne di .env).
     private const COURIERS = [
-        'reguler' => ['J&T Express & JNE Reguler', 'truck'],
-        'cargo' => ['SiCepat Cargo & Kargo Reguler', 'zap'],
-        'instant' => ['Instant GoSend / Grab (Khusus Area Toko)', 'bike'],
+        'jne' => ['JNE Reguler', 'truck'],
     ];
 
     public function index(Request $request): View

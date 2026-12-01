@@ -426,6 +426,11 @@
             }
             else if (rmRow) chart.rows.splice(Number(rmRow.dataset.scRmRow), 1);
             else if (e.target.closest('[data-sc-add-row]')) chart.rows.push(chart.headers.map(() => ''));
+            else if (e.target.closest('[data-sc-add-col]')) {
+                if (chart.headers.length >= 8) { alert('Maksimal 8 kolom.'); return; }
+                chart.headers.push('Kolom ' + (chart.headers.length + 1));
+                chart.rows.forEach((r) => r.push(''));
+            }
             else if (e.target.closest('[data-sc-fill]')) {
                 const have = chart.rows.map((r) => r[0]);
                 state.sizes.filter((s) => !have.includes(s)).forEach((s) => {

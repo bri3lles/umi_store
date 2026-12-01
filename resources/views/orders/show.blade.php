@@ -13,7 +13,7 @@
     [$label, $tone, $stage] = V::status($order);
     $pickup = $order->shipping_method === 'pickup';
     $cancelled = $order->status === 'cancelled';
-    $paid = $order->payment_status === 'paid';
+    $paid = in_array($order->payment_status, \App\Models\Order::PAID_STATES, true);
     $pending = ! $paid && ! $cancelled;
     $steps = ['Dibayar', 'Diproses', $pickup ? 'Siap Diambil' : 'Dikirim', 'Selesai'];
     $deadline = $order->created_at->copy()->addHours(24);
@@ -60,7 +60,7 @@
         <div class="ord-notice ord-notice--off">
             <div>
                 <strong>{{ $paid ? 'Pesanan ini dibatalkan' : 'Pesanan ini tidak jadi dibayar' }}</strong>
-                <p>{{ $paid ? 'Hubungi toko untuk informasi pengembalian dana.' : 'Stok sudah dikembalikan. Anda bisa memesan kembali kapan saja.' }}</p>
+                <p>{{ $paid ? ($order->reject_reason === 'request' ? 'Pesanan dibatalkan sesuai permintaanmu. Dana akan dikembalikan oleh toko.' : 'Hubungi toko untuk informasi pengembalian dana.') : 'Stok sudah dikembalikan. Anda bisa memesan kembali kapan saja.' }}</p>
             </div>
             <a href="{{ route('katalog') }}" class="btn btn--ghost">Belanja Lagi</a>
         </div>
@@ -159,6 +159,24 @@
 @endsection
 
 @push('scripts')
+<script>
+// AJAX: bila admin mengubah status pesanan ini (dikemas / dikirim / selesai) atau pembayaran masuk,
+// halaman otomatis menampilkan status terbaru tanpa pembeli perlu memuat ulang manual.
+(function () {
+    let version = @json($order->syncVersion());
+    const url = @json(route('orders.status', $order->order_number));
+
+    setInterval(async function () {
+        if (document.hidden) return;
+        try {
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data.version !== version) window.location.reload();
+        } catch (e) { /* coba lagi di siklus berikutnya */ }
+    }, 8000);
+})();
+</script>
 @if($receivable)
 <script>
 document.getElementById('receiveButton')?.addEventListener('click', async function () {

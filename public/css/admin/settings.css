@@ -89,8 +89,13 @@
    Desain baru: Pengaturan Akun & Toko (.st-*) — memakai token .ui-page
    ===================================================================== */
 .st-form { display: flex; flex-direction: column; gap: 20px; }
-.st-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
-.st-card { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.st-store-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.st-store-left { grid-column: span 5; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.st-store-right { grid-column: span 7; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.st-fields--3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.st-trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-pin__info > div { min-width: 0; }
+.st-card { display: flex; flex-direction: column; gap: 20px; padding: 24px; }
 .st-card__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid rgba(196, 198, 210, .5); }
 .st-card__head h2 { margin: 0; font: 600 18px/24px 'Red Hat Text', 'Inter', sans-serif; }
 .st-muted { display: block; font-size: 13px; line-height: 18px; color: var(--c-text-2); }
@@ -116,7 +121,7 @@ textarea.st-input { resize: vertical; }
 .st-time .st-input { flex: 1; min-width: 0; text-align: center; padding: 8px 10px; }
 .st-time > span { color: var(--c-text-2); }
 
-.st-password { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 12px; border-top: 1px solid rgba(196, 198, 210, .5); }
+.st-password { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 16px; border-top: 1px solid rgba(196, 198, 210, .5); }
 .st-password b { display: block; font: 600 13px/18px 'Instrument Sans', sans-serif; }
 
 /* Pil Toko Buka / Tutup */
@@ -129,7 +134,7 @@ textarea.st-input { resize: vertical; }
 .st-toggle.is-closed .st-toggle__dot { background: var(--c-error); }
 .st-toggle:has(input:focus-visible) { outline: 2px solid var(--c-primary); outline-offset: 2px; }
 
-.st-pin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding: 14px; border-radius: 8px; background: var(--c-low); border: 1px solid rgba(196, 198, 210, .5); }
+.st-pin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; border-radius: 8px; background: var(--c-low); border: 1px solid rgba(196, 198, 210, .5); }
 .st-pin__info { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .st-pin__info b { display: block; font: 600 13px/18px 'Instrument Sans', sans-serif; }
 .st-pin__icon { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; background: var(--c-sec); color: var(--c-primary); }
@@ -139,9 +144,18 @@ textarea.st-input { resize: vertical; }
 .st-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding-top: 8px; border-top: 1px solid rgba(196, 198, 210, .4); }
 
 @media (max-width: 1023px) {
-    .st-grid { grid-template-columns: 1fr; }
+    .st-store-left, .st-store-right { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) {
+    .st-fields--3 { grid-template-columns: 1fr; }
 }
 @media (max-width: 639px) {
     .st-two { grid-template-columns: 1fr; }
     .st-actions .ui-btn { flex: 1; }
 }
+
+/* Pemilih titik lokasi toko */
+.st-mapsearch { display: flex; gap: 8px; }
+.st-mapsearch .st-input { flex: 1; min-width: 0; }
+.st-map { height: 240px; border-radius: 8px; border: 1px solid rgba(196, 198, 210, .5); overflow: hidden; z-index: 0; }
+.st-mapactions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }

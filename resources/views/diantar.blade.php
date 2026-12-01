@@ -56,16 +56,16 @@
 
         <div class="store-pickup-info" id="storePickupInfo" style="display:none;">
             <div class="store-pickup-header">
-                <i class="fa-solid fa-store"></i>
-                <div>
-                    <h4>Lokasi Pengambilan</h4>
-                    <p>Umi Store</p>
-                </div>
-            </div>
-            <div class="store-pickup-detail">
-                <div><i class="fa-solid fa-location-dot"></i><span>Umi Store</span></div>
-                <div><i class="fa-regular fa-clock"></i><span>Senin–Sabtu, 09.00–20.00 WIB</span></div>
-            </div>
+    <i class="fa-solid fa-store"></i>
+    <div>
+        <h4>Lokasi Pengambilan</h4>
+        <p>{{ $storeName }}</p>
+    </div>
+</div>
+<div class="store-pickup-detail">
+    <div><i class="fa-solid fa-location-dot"></i><span>{{ $storeAddress }}</span></div>
+    <div><i class="fa-regular fa-clock"></i><span>Setiap hari, {{ $openTime }}–{{ $closeTime }} WIB{{ $isOpen ? '' : ' (saat ini toko tutup)' }}</span></div>
+</div>
             <div class="pickup-time-group">
                 <label for="pickupTime">Waktu Pengambilan <span>(opsional)</span></label>
                 <select id="pickupTime" class="form-control">
@@ -156,6 +156,8 @@ window.umiCheckoutConfig = {
     items: @json($checkoutItems),
     // Alamat milik akun yang login (null = belum mengisi alamat).
     address: @json($shippingAddress),
+    // Nomor telepon dari pendaftaran akun: isian awal kolom telepon saat alamat belum ada.
+    accountPhone: @json(auth()->user()->phone),
     csrfToken: @json(csrf_token())
 };
 </script>

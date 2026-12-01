@@ -18,6 +18,8 @@ class SettingController extends Controller
         'open_time' => '08:00',
         'close_time' => '17:00',
         'store_address' => '',
+        'store_lat' => '',
+        'store_lng' => '',
     ];
 
     public function index()
@@ -42,6 +44,8 @@ class SettingController extends Controller
                 'close_time' => $s['close_time'],
                 'address' => $s['store_address'],
                 'address_label' => $s['store_name'],
+                'lat' => $s['store_lat'],
+                'lng' => $s['store_lng'],
             ],
         ]);
     }
@@ -59,6 +63,8 @@ class SettingController extends Controller
             'close_time' => 'required|date_format:H:i',
             'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'address' => 'required|string|max:255',
+            'store_lat' => 'nullable|numeric|between:-90,90',
+            'store_lng' => 'nullable|numeric|between:-180,180',
         ], [
             'photo.image' => 'File harus berupa gambar.',
             'photo.mimes' => 'Format foto harus JPG, PNG, atau WEBP.',
@@ -82,10 +88,15 @@ class SettingController extends Controller
         $user->update($fields);
 
         Setting::put('store_name', $data['store_name']);
-        Setting::put('is_open', $request->boolean('is_open') ? '1' : '0');
+        // Form tidak lagi punya saklar Buka/Tutup; jangan timpa nilainya jadi '0' tiap simpan.
+        if ($request->has('is_open')) {
+            Setting::put('is_open', $request->boolean('is_open') ? '1' : '0');
+        }
         Setting::put('open_time', $data['open_time']);
         Setting::put('close_time', $data['close_time']);
         Setting::put('store_address', $data['address']);
+        Setting::put('store_lat', (string) ($data['store_lat'] ?? ''));
+        Setting::put('store_lng', (string) ($data['store_lng'] ?? ''));
 
         return back()->with('success', 'Perubahan pengaturan akun & toko berhasil disimpan.');
     }

@@ -169,7 +169,8 @@ body {
   gap: 16px;
 }
 
-.social-icons button {
+.social-icons button,
+.social-icons a {
   border: 1px solid #e2e8f0;
   background: #ffffff;
   border-radius: 50%;
@@ -183,7 +184,8 @@ body {
   transition: background-color 0.2s;
 }
 
-.social-icons button:hover {
+.social-icons button:hover,
+.social-icons a:hover {
   background-color: #f8fafc;
 }
 

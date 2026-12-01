@@ -13,6 +13,12 @@ use Throwable;
 
 class Order extends Model
 {
+    /** Status pembayaran pesanan yang pernah lunas (termasuk yang dibatalkan dan menunggu/selesai refund). */
+    public const PAID_STATES = ['paid', 'refund_pending', 'refunded'];
+
+    /** Bank / e-wallet tujuan refund yang bisa dipilih pembeli (sama dengan formulir Retur). */
+    public const REFUND_BANKS = ['BCA', 'Bank Mandiri', 'BNI', 'BRI', 'BSI', 'CIMB Niaga', 'GoPay', 'ShopeePay', 'DANA', 'OVO'];
+
     protected $fillable = [
         'user_id',
         'order_number',
@@ -26,6 +32,7 @@ class Order extends Model
         'phone',
         'receiver_name',
         'area',
+        'destination_id',
         'payment_method',
         'payment_status',
         'status',
@@ -38,9 +45,15 @@ class Order extends Model
         'shipped_at',
         'completed_at',
         'cancelled_at',
+        'refund_reference',
+        'refunded_at',
+        'refund_bank_name',
+        'refund_bank_account',
+        'refund_bank_holder',
         'reject_reason',
         'reject_note',
         'tracking_number',
+        'komerce_order_no',
     ];
 
     protected function casts(): array
@@ -53,6 +66,7 @@ class Order extends Model
             'shipped_at' => 'datetime',
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'refunded_at' => 'datetime',
         ];
     }
 
@@ -76,14 +90,30 @@ class Order extends Model
         return $this->hasMany(ReturnRequest::class, 'order_id');
     }
 
+    /** Sidik jari status satu pesanan; berubah bila status/pembayaran/resi berubah. Dipakai polling halaman detail. */
+    public function syncVersion(): string
+    {
+        return md5(implode('|', [
+            $this->status, $this->payment_status, $this->tracking_number, $this->updated_at?->timestamp,
+        ]));
+    }
+
     /** Tandai lunas. Aman dipanggil berulang (Midtrans bisa mengirim notifikasi lebih dari sekali). */
     public function markPaid(): void
     {
-        if ($this->payment_status === 'paid') {
+        // Notifikasi Midtrans yang terlambat/ulang tidak boleh membatalkan status refund.
+        if (in_array($this->payment_status, self::PAID_STATES, true)) {
             return;
         }
 
-        $this->update(['payment_status' => 'paid', 'paid_at' => now()]);
+        // Pesanan yang sudah lunas langsung diterima otomatis (Perlu Dikemas), tanpa menunggu klik "Terima" admin.
+        $now = now();
+        $this->update([
+            'payment_status' => 'paid',
+            'paid_at' => $now,
+            'status' => $this->status === 'new' ? 'to_pack' : $this->status,
+            'confirmed_at' => $this->confirmed_at ?? $now,
+        ]);
 
         // Produk baru keluar dari keranjang setelah benar-benar dibayar.
         $this->clearCartItems();
@@ -115,6 +145,47 @@ class Order extends Model
                 'reject_note' => $note,
                 'cancelled_at' => now(),
             ]);
+        });
+    }
+
+    /**
+     * Pembeli membatalkan pesanannya sendiri (hanya selama belum dikirim: status new/to_pack + sudah dibayar). Stok dikembalikan dan
+     * payment_status menjadi refund_pending; refund dana diproses admin secara manual.
+     * Status dicek ulang di dalam transaksi karena admin bisa saja menerima pesanan di saat yang sama.
+     *
+     * @param  array{name?:string,account?:string,holder?:string}  $bank  rekening tujuan refund
+     * @return bool true bila dibatalkan; false bila status sudah berubah dan tidak bisa dibatalkan lagi
+     */
+    public function cancelByBuyer(string $reasonLabel, array $bank = []): bool
+    {
+        return DB::transaction(function () use ($reasonLabel, $bank) {
+            $order = self::lockForUpdate()->with('items.product')->find($this->id);
+
+            if (! $order || ! in_array($order->status, ['new', 'to_pack'], true) || $order->payment_status !== 'paid') {
+                return false;
+            }
+
+            foreach ($order->items as $item) {
+                if ($item->product) {
+                    Inventory::change(
+                        $item->product, $item->size, $item->color, (int) $item->quantity,
+                        'order_cancel', '#' . $order->order_number, $order->user_id
+                    );
+                }
+            }
+
+            $order->update([
+                'status' => 'cancelled',
+                'payment_status' => 'refund_pending',
+                'reject_reason' => 'request',
+                'reject_note' => $reasonLabel,
+                'cancelled_at' => now(),
+                'refund_bank_name' => $bank['name'] ?? null,
+                'refund_bank_account' => $bank['account'] ?? null,
+                'refund_bank_holder' => $bank['holder'] ?? null,
+            ]);
+
+            return true;
         });
     }
 

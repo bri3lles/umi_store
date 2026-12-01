@@ -19,22 +19,18 @@
         $tones = ['new' => 'amber', 'to_pack' => 'amber', 'ready' => 'blue', 'shipping' => 'blue', 'done' => 'green', 'cancelled' => 'red'];
     @endphp
 
-    <div class="op">
+    <div class="op" data-sync-url="{{ route('admin.orders.sync') }}" data-sync-version="{{ $syncVersion }}">
         <header>
             <h1>Manajemen Pesanan Pelanggan</h1>
             <p class="op-muted">Pantau seluruh alur pesanan dari pembayaran terverifikasi, pengemasan, pengiriman kurir, hingga pesanan diterima pelanggan dengan akurat.</p>
         </header>
 
-        @if ($errors->any())
-            <div class="alert alert--danger" role="alert">{{ $errors->first() }}</div>
-        @endif
-
-        @if ($counts['new'] > 0)
-            <div class="op-notice op-tone--amber">
-                {{ $counts['new'] }} pesanan baru menunggu konfirmasi.
-                <a href="{{ route('admin.orders.index', ['tab' => 'new']) }}"><strong>Lihat</strong></a>
-            </div>
-        @endif
+        {{-- Pesan hasil aksi (diisi AJAX); pesan error validasi dari reload biasa tetap ditampilkan --}}
+        <div id="op-flash">
+            @if ($errors->any())
+                <div class="alert alert--danger" role="alert">{{ $errors->first() }}</div>
+            @endif
+        </div>
 
         <section class="op-summary" aria-label="Ringkasan status pesanan">
             @foreach ($summary as [$label, $value, $icon, $tone])
@@ -73,6 +69,7 @@
                 <a href="{{ route('admin.orders.index') }}" class="op-btn op-btn--outline">Reset</a>
             </form>
 
+            <div id="op-list">
             <div class="op-table-wrap">
                 <table class="op-table">
                     <thead>
@@ -112,41 +109,50 @@
                                     <strong class="op-block">{{ $o['courier'] }}</strong>
                                     @if ($o['resi'])
                                         <span class="op-mono op-muted">{{ $o['resi'] }}</span>
-                                    @elseif ($o['status'] === 'ready' && ! $o['pickup'])
-                                        <span class="op-badge op-tone--amber">Resi belum diisi</span>
                                     @endif
                                 </td>
-                                <td><span class="op-badge op-badge--dot op-tone--{{ $tones[$o['status']] }}">{{ $o['status_label'] }}</span></td>
+                                <td>
+                                    <span class="op-badge op-badge--dot op-tone--{{ $tones[$o['status']] }}">{{ $o['status_label'] }}</span>
+                                    @if ($o['refund_pending'])
+                                        <span class="op-badge op-tone--amber">Menunggu Refund</span>
+                                    @elseif ($o['refunded'])
+                                        <span class="op-badge op-tone--gray">Sudah Direfund</span>
+                                        @if ($o['refund_reference'])<span class="op-mono op-muted op-block">Ref: {{ $o['refund_reference'] }}</span>@endif
+                                    @endif
+                                </td>
                                 <td class="op-right">
                                     <div class="op-actions">
-                                        @if ($o['status'] === 'new')
-                                            <div class="op-row">
-                                                <button type="button" class="op-btn op-btn--primary" data-order-action="accept">Terima</button>
-                                                <button type="button" class="op-btn op-btn--danger" data-order-action="reject">Tolak</button>
-                                            </div>
-                                        @elseif ($o['status'] === 'to_pack' && $o['pickup'])
+                                        @if ($o['status'] === 'to_pack' && $o['pickup'])
                                             <form method="POST" action="{{ $o['ship_url'] }}" onsubmit="return confirm('Tandai pesanan ini siap diambil di toko?')">
                                                 @csrf
                                                 <button type="submit" class="op-btn op-btn--primary">Siap Diambil</button>
                                             </form>
-                                        @elseif ($o['status'] === 'to_pack')
-                                            <button type="button" class="op-btn op-btn--primary" data-order-action="ship">Atur Pengiriman</button>
+                                        @elseif ($o['status'] === 'to_pack' && ! $o['pickup'])
+                                            <div class="op-row">
+                                                <form method="POST" action="{{ $o['label_url'] }}" target="_blank">
+                                                    @csrf
+                                                    <button type="submit" class="op-btn op-btn--primary">Cetak Resi</button>
+                                                </form>
+                                                <button type="button" class="op-btn op-btn--danger" data-order-action="reject">Batalkan</button>
+                                            </div>
                                         @elseif ($o['status'] === 'ready' && ! $o['pickup'])
-                                            <button type="button" class="op-btn op-btn--primary" data-order-action="dispatch">Kirim Pesanan</button>
+                                            <div class="op-row">
+                                                <button type="button" class="op-btn op-btn--primary" data-order-action="dispatch">Kirim Pesanan</button>
+                                                <form method="POST" action="{{ $o['label_url'] }}" target="_blank">
+                                                    @csrf
+                                                    <button type="submit" class="op-btn op-btn--outline" title="Cetak ulang resi">Cetak Ulang</button>
+                                                </form>
+                                            </div>
                                         @elseif ($o['status'] === 'ready')
                                             <form method="POST" action="{{ route('admin.orders.pickedup', $o['id']) }}" onsubmit="return confirm('Barang sudah diserahkan ke pembeli? Pesanan Selesai tidak bisa diubah lagi.')">
                                                 @csrf
                                                 <button type="submit" class="op-btn op-btn--primary">Sudah Diambil</button>
                                             </form>
+                                        @elseif ($o['refund_pending'])
+                                            <button type="button" class="op-btn op-btn--primary" data-order-action="refund">Tandai Refund Selesai</button>
                                         @endif
                                         <div class="op-row">
                                             <a class="op-icon-btn" href="{{ $o['show_url'] }}" title="Lihat detail" aria-label="Lihat detail {{ $o['no'] }}"><iconify-icon icon="material-symbols:visibility-outline"></iconify-icon></a>
-                                            @if (in_array($o['status'], ['ready', 'shipping'], true) && ! $o['pickup'])
-                                                <button type="button" class="op-icon-btn" data-order-action="print" title="Cetak resi" aria-label="Cetak resi {{ $o['no'] }}"><iconify-icon icon="material-symbols:print-outline"></iconify-icon></button>
-                                            @endif
-                                            @if (! in_array($o['status'], ['new', 'done', 'cancelled'], true))
-                                                <button type="button" class="op-icon-btn" data-order-action="status" title="Ubah status pesanan" aria-label="Ubah status {{ $o['no'] }}"><iconify-icon icon="material-symbols:edit-outline"></iconify-icon></button>
-                                            @endif
                                         </div>
                                     </div>
                                 </td>
@@ -159,78 +165,50 @@
             </div>
 
             <x-admin.pagination :paginator="$orders" />
+            </div>{{-- /#op-list --}}
         </section>
     </div>
 
-    {{-- Modal atur pengiriman --}}
-    <div class="modal" data-modal="ship" role="dialog" aria-modal="true" aria-labelledby="ship-title">
-        <div class="modal__dialog">
-            <h2 class="modal__title" id="ship-title">Atur Pengiriman</h2>
-            <p class="modal__text">Pesanan <strong data-sh-order></strong> untuk <strong data-sh-buyer></strong> akan ditandai <strong>Siap Dikirim</strong>.</p>
-            <form method="POST" action="#" class="form-fill" data-sh-form>
-                @csrf
-                <div class="field adj-note" data-sh-locked>
-                    <label class="field__label" for="sh-courier-name">Ekspedisi <small class="text-muted">(dipilih sistem saat checkout)</small></label>
-                    <input type="text" id="sh-courier-name" class="input" data-sh-courier readonly>
-                </div>
-                <div class="field adj-note" data-sh-choose hidden>
-                    <label class="field__label" for="sh-courier">Ekspedisi <i>*</i></label>
-                    <select id="sh-courier" name="courier" class="select" disabled required>
-                        <option value="" disabled>Pilih ekspedisi</option>
-                        @foreach ($couriers as $key => $name)<option value="{{ $key }}">{{ $name }}</option>@endforeach
-                    </select>
-                </div>
-                <div class="modal__actions">
-                    <button type="button" class="btn btn--secondary" data-modal-close>Batal</button>
-                    <button type="submit" class="btn btn--primary">Simpan &amp; Siap Dikirim</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    {{-- Modal kirim pesanan (serahkan ke kurir + isi resi) --}}
+    {{-- Modal kirim pesanan: resi sudah dibuat saat Cetak Resi, di sini admin hanya mengonfirmasi barang diserahkan ke kurir --}}
     <div class="modal" data-modal="dispatch" role="dialog" aria-modal="true" aria-labelledby="dp-title">
         <div class="modal__dialog">
-            <h2 class="modal__title" id="dp-title">Kirim Pesanan</h2>
-            <p class="modal__text">Pesanan <strong data-dp-order></strong> untuk <strong data-dp-buyer></strong> via <strong data-dp-courier></strong>. Setelah disimpan, status berubah menjadi <strong>Dikirim</strong> dan pembeli bisa melihat nomor resinya.</p>
+            <h2 class="modal__title" id="dp-title">Kirim Pesanan?</h2>
+            <p class="modal__text">Pesanan <strong data-dp-order></strong> untuk <strong data-dp-buyer></strong> via <strong data-dp-courier></strong> dengan resi <strong data-dp-resi></strong> akan berstatus <strong>Dikirim</strong>. Pastikan paket sudah diserahkan ke kurir.</p>
             <form method="POST" action="#" class="form-fill" data-dp-form>
                 @csrf
-                <div class="field adj-note">
-                    <label class="field__label" for="dp-resi">Nomor resi dari kurir <i>*</i></label>
-                    <div class="resi-input">
-                        <input type="text" id="dp-resi" name="resi" class="input" maxlength="40" required placeholder="Contoh: JNE1234567890" autocomplete="off">
-                    </div>
-                    <small class="field__hint">Ketik nomor resi sesuai struk dari agen kurir.</small>
-                </div>
                 <div class="modal__actions">
                     <button type="button" class="btn btn--secondary" data-modal-close>Batal</button>
-                    <button type="submit" class="btn btn--primary">Simpan &amp; Kirim</button>
+                    <button type="submit" class="btn btn--primary">Ya, Kirim Pesanan</button>
                 </div>
             </form>
         </div>
     </div>
 
-    {{-- Modal terima pesanan --}}
-    <div class="modal" data-modal="accept" role="dialog" aria-modal="true" aria-labelledby="ac-title">
+    {{-- Modal refund selesai (pesanan dibatalkan pembeli) --}}
+    <div class="modal" data-modal="refund" role="dialog" aria-modal="true" aria-labelledby="rf-title">
         <div class="modal__dialog">
-            <h2 class="modal__title" id="ac-title">Terima pesanan?</h2>
-            <p class="modal__text">Pesanan <strong data-ac-order></strong> dari <strong data-ac-buyer></strong> akan diterima dan dipindahkan ke status <strong>Perlu Dikemas</strong>.</p>
-            <div class="modal__actions">
-                <button type="button" class="btn btn--secondary" data-modal-close>Batal</button>
-                <form method="POST" action="#" data-ac-form>@csrf<button type="submit" class="btn btn--success">Ya, Terima Pesanan</button></form>
-            </div>
+            <h2 class="modal__title" id="rf-title">Tandai refund selesai?</h2>
+            <p class="modal__text">Dana pesanan <strong data-rf-order></strong> sebesar <strong data-rf-total></strong> harus sudah ditransfer ke <strong data-rf-buyer></strong> sebelum ditandai selesai.</p>
+            <p class="modal__text">Rekening tujuan: <strong data-rf-bank></strong></p>
+            <form method="POST" action="#" class="form-fill" data-rf-form>
+                @csrf
+                <div class="modal__actions">
+                    <button type="button" class="btn btn--secondary" data-modal-close>Batal</button>
+                    <button type="submit" class="btn btn--primary">Ya, Refund Selesai</button>
+                </div>
+            </form>
         </div>
     </div>
 
     {{-- Modal tolak pesanan --}}
     <div class="modal" data-modal="reject" role="dialog" aria-modal="true" aria-labelledby="rj-title">
         <div class="modal__dialog">
-            <h2 class="modal__title" id="rj-title">Tolak pesanan?</h2>
+            <h2 class="modal__title" id="rj-title">Batalkan pesanan?</h2>
             <p class="modal__text">Pesanan <strong data-rj-order></strong> dari <strong data-rj-buyer></strong> akan dibatalkan. Pastikan dana dikembalikan ke pembeli secara manual.</p>
             <form method="POST" action="#" class="form-fill" data-rj-form>
                 @csrf
                 <div class="field adj-note">
-                    <label class="field__label" for="rj-reason">Alasan penolakan <i>*</i></label>
+                    <label class="field__label" for="rj-reason">Alasan pembatalan <i>*</i></label>
                     <select id="rj-reason" name="reason" class="select" required>
                         @foreach ($rejectReasons as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
                     </select>
@@ -241,32 +219,12 @@
                 </div>
                 <div class="modal__actions">
                     <button type="button" class="btn btn--secondary" data-modal-close>Batal</button>
-                    <button type="submit" class="btn btn--danger">Tolak Pesanan</button>
+                    <button type="submit" class="btn btn--danger">Batalkan Pesanan</button>
                 </div>
             </form>
         </div>
     </div>
 
-    {{-- Modal ubah status manual --}}
-    <div class="modal" data-modal="status" role="dialog" aria-modal="true" aria-labelledby="st-title">
-        <div class="modal__dialog">
-            <h2 class="modal__title" id="st-title">Ubah Status Pesanan</h2>
-            <p class="modal__text">Ubah status pesanan <strong data-st-order></strong> untuk <strong data-st-buyer></strong> secara manual. Gunakan ini untuk mengoreksi status, bukan alur normal sehari-hari.</p>
-            <form method="POST" action="#" class="form-fill" data-st-form>
-                @csrf
-                <div class="field adj-note">
-                    <label class="field__label" for="st-status">Status pesanan <i>*</i></label>
-                    <select id="st-status" name="status" class="select" required>
-                        @foreach ($statusOptions as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach
-                    </select>
-                </div>
-                <div class="modal__actions">
-                    <button type="button" class="btn btn--secondary" data-modal-close>Batal</button>
-                    <button type="submit" class="btn btn--primary">Simpan Status</button>
-                </div>
-            </form>
-        </div>
-    </div>
 @endsection
 
 @push('scripts')

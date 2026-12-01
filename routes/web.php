@@ -12,6 +12,37 @@ use Illuminate\Support\Facades\Hash;
 use App\Http\Controllers\ShippingController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PengaturanController;
+use Laravel\Socialite\Facades\Socialite;
+
+Route::get('/auth/google', fn () => Socialite::driver('google')->redirect())->name('google.redirect');
+
+Route::get('/auth/google/callback', function (Request $request) {
+    $g = Socialite::driver('google')->user();
+
+    // Cocokkan lewat google_id, atau lewat email bila akunnya sudah pernah daftar biasa.
+    $user = User::where('google_id', $g->getId())->orWhere('email', $g->getEmail())->first();
+
+    if ($user) {
+        $user->update(['google_id' => $user->google_id ?: $g->getId()]);
+    } else {
+        $user = User::create([
+            'name' => $g->getName(),
+            'email' => $g->getEmail(),
+            'google_id' => $g->getId(),
+            'password' => null,
+            'role' => 'customer',
+        ]);
+    }
+
+    if ($user->status === 'inactive') {
+        return redirect()->route('login')->withErrors(['email' => 'Akun ini dinonaktifkan. Hubungi pemilik toko.']);
+    }
+
+    Auth::login($user, true);
+    $request->session()->regenerate();
+
+    return $user->isAdmin() ? redirect()->route('admin.dashboard') : redirect()->intended(route('profile.index'));
+})->name('google.callback');
 
 Route::get('/lang/{locale}', function (string $locale) {
     abort_unless(in_array($locale, \App\Http\Middleware\SetLocale::SUPPORTED_LOCALES, true), 404);
@@ -29,23 +60,13 @@ Route::get('/katalog', [StoreController::class, 'catalog'])->name('katalog');
 
 // 3. Route Tentang
 // Alamat & jam layanan diambil dari Pengaturan Akun admin (tabel settings).
-Route::get('/about', function () {
-    $s = \App\Models\Setting::many([
-        'store_name' => 'Umi Store',
-        'open_time' => '08:00',
-        'close_time' => '17:00',
-        'store_address' => '',
-    ]);
-
-    return view('about', [
-        'storeName' => $s['store_name'],
-        'storeAddress' => filled($s['store_address'])
-            ? $s['store_address']
-            : 'Jl. Kenongo No.19, Krajan, Pringu, Kec. Bululawang, Kabupaten Malang, Jawa Timur 65171',
-        'openTime' => str_replace(':', '.', $s['open_time']),
-        'closeTime' => str_replace(':', '.', $s['close_time']),
-    ]);
-})->name('about');
+Route::get('/about', fn () => view('about', \App\Models\Setting::storeInfo() + [
+    'reviewStats' => \App\Models\Review::publicSummary(), // rating & jumlah ulasan dari tabel reviews (kelola di admin > Ulasan)
+]))->name('about');
+// Data toko dalam JSON: dipanggil berkala oleh js/about.js agar halaman Tentang ikut berubah otomatis
+// saat admin menyimpan Pengaturan Akun & Toko (tanpa user perlu refresh).
+Route::get('/about/info', fn () => response()->json(\App\Models\Setting::storeInfo())
+    ->header('Cache-Control', 'no-store, max-age=0'))->name('about.info');
 
 // 4. Route Detail Produk (data dari database; slug opsional -> produk aktif pertama)
 Route::get('/produk/{product:slug?}', [StoreController::class, 'detail'])->name('detail');
@@ -79,6 +100,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/orders/{orderNumber}', [OrderController::class, 'show'])->name('orders.show');
+    Route::get('/orders/{orderNumber}/status', [OrderController::class, 'status'])->name('orders.status'); // AJAX polling
 });
 
 Route::post('/midtrans/notification', [MidtransController::class, 'notification'])->name('midtrans.notification');
@@ -88,7 +110,7 @@ Route::post('/midtrans/notification', [MidtransController::class, 'notification'
 Route::get('/diantar', function () {
     \App\Models\Order::releaseStaleFor(auth()->id());
 
-    return view('diantar', [
+    return view('diantar', \App\Models\Setting::storeInfo() + [
         'shippingAddress' => auth()->user()->shippingAddress(),
         // Item keranjang yang tercentang (dari database) = isi checkout.
         'checkoutItems' => \App\Models\CartItem::where('user_id', auth()->id())
@@ -179,8 +201,15 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile/pesanan', [ProfileController::class, 'pesanan'])
         ->name('profile.pesanan');
 
+    // AJAX: cek perubahan status pesanan (dipanggil berkala oleh pesanan.js)
+    Route::get('/profile/pesanan/sync', [ProfileController::class, 'pesananSync'])
+        ->name('profile.pesanan.sync');
+
     Route::post('/profile/pesanan/{order}/terima', [ProfileController::class, 'receiveOrder'])
         ->name('profile.pesanan.receive');
+
+    Route::post('/profile/pesanan/{order}/batal', [ProfileController::class, 'cancelOrder'])
+        ->name('profile.pesanan.batal');
 
     Route::post('/profile/pesanan/{order}/ulasan', [ProfileController::class, 'storeReview'])
         ->name('profile.pesanan.review');

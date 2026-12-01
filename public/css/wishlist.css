@@ -467,3 +467,5 @@
         padding: 9px 13px;
     }
 }
+/* Kartu wishlist sekarang memakai .product-card dari style.css (sama dengan katalog) */
+.wishlist-page .product-grid { margin-top: 0; }

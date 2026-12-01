@@ -11,7 +11,7 @@
         ['Rekap Penjualan',        'admin.reports.index',    'chart',        'admin.reports.*'],
         ['Pengaturan Akun',        'admin.settings.index',   'sliders',      'admin.settings.*'],
     ];
-    $storeOpen = $storeOpen ?? true; // nanti diambil dari database
+        $storeOpen = $storeOpen ?? \App\Models\Setting::isOpenNow(); // saklar admin + jam layanan saat ini
 @endphp
 
 <aside class="admin-aside" id="admin-aside" aria-label="Menu admin">

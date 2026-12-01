@@ -19,6 +19,11 @@
                 <div class="op-row">
                     <h1>Detail Pesanan</h1>
                     <span class="op-badge op-badge--dot op-tone--{{ $tones[$o['status']] }}">{{ $o['status_label'] }}</span>
+                    @if ($o['refund_pending'])
+                        <span class="op-badge op-tone--amber">Menunggu Refund</span>
+                    @elseif ($o['refunded'])
+                        <span class="op-badge op-tone--gray">Sudah Direfund</span>
+                    @endif
                 </div>
                 <p class="op-order">{{ $o['no'] }}</p>
             </div>
@@ -26,8 +31,16 @@
                 <a href="{{ route('admin.orders.index') }}" class="op-btn op-btn--outline">
                     <iconify-icon icon="material-symbols:arrow-back"></iconify-icon> Kembali
                 </a>
+                @if (! $o['pickup'] && in_array($o['status'], ['to_pack', 'ready', 'shipping'], true))
+                    <form method="POST" action="{{ route('admin.orders.label', $o['id']) }}" target="_blank">
+                        @csrf
+                        <button type="submit" class="op-btn op-btn--primary">
+                            <iconify-icon icon="material-symbols:print-outline"></iconify-icon> {{ $o['resi'] ? 'Cetak Ulang Resi' : 'Cetak Resi' }}
+                        </button>
+                    </form>
+                @endif
                 @if ($o['resi'])
-                    <button type="button" class="op-btn op-btn--primary" data-copy-resi="{{ $o['resi'] }}">
+                    <button type="button" class="op-btn op-btn--outline" data-copy-resi="{{ $o['resi'] }}">
                         <iconify-icon icon="material-symbols:content-copy-outline"></iconify-icon> Salin No. Resi
                     </button>
                 @endif
@@ -35,6 +48,10 @@
         </header>
 
         <div class="op-notice op-tone--green" role="status" data-copy-feedback hidden></div>
+
+        @if ($errors->any())
+            <div class="alert alert--danger" role="alert">{{ $errors->first() }}</div>
+        @endif
 
         @if ($rejectReason)
             <div class="op-notice op-tone--red">Alasan pembatalan: {{ $rejectReason }}</div>
@@ -110,6 +127,17 @@
                             <span>{{ $o['method'] }}</span>
                             <span class="op-badge op-badge--dot op-tone--{{ $o['verified'] ? 'green' : 'red' }}">{{ $o['verified'] ? 'Terverifikasi' : 'Dibatalkan' }}</span>
                         </div>
+
+                        @if ($o['refund_pending'])
+                            <form method="POST" action="{{ $o['refund_url'] }}" class="op-soft" style="display:block;margin-top:12px" onsubmit="return confirm('Pastikan dana {{ $o['total_label'] }} sudah dikembalikan ke pembeli. Tandai refund selesai?')">
+                                @csrf
+                                <strong class="op-title op-block">Refund {{ $o['total_label'] }} belum diproses</strong>
+                                <span class="op-muted op-block" style="margin-bottom:8px">Rekening tujuan: <strong>{{ $o['refund_bank'] ?? 'Pembeli belum mengisi rekening (pesanan lama). Hubungi pembeli.' }}</strong><br>Transfer dana ke rekening tersebut, lalu tandai selesai.</span>
+                                <button type="submit" class="op-btn op-btn--primary" style="margin-top:8px">Tandai Refund Selesai</button>
+                            </form>
+                        @elseif ($o['refunded'])
+                            <p class="op-muted" style="margin-top:12px">Refund selesai{{ $o['refunded_at_label'] ? ' pada ' . $o['refunded_at_label'] : '' }}{{ $o['refund_reference'] ? ' · Ref: ' . $o['refund_reference'] : '' }}{{ $o['refund_bank'] ? ' · Ke: ' . $o['refund_bank'] : '' }}</p>
+                        @endif
                     </div>
                 </section>
             </div>

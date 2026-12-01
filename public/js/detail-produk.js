@@ -91,7 +91,8 @@ function selectedColor() {
             const data=await res.json().catch(()=>({}));
             if(!res.ok) throw new Error(data.message||'Gagal menambahkan ke keranjang.');
             toast(buyNow?'Menyiapkan pembelian...':'Produk ditambahkan ke keranjang.');
-            setTimeout(()=>{window.location.href=buyNow?window.umiRoutes.shipping:window.umiRoutes.cart},250);
+            if(buyNow){setTimeout(()=>{window.location.href=window.umiRoutes.shipping},250)}
+            else{buttons.forEach(b=>b&&(b.disabled=false))} // tambah ke keranjang: tetap di halaman produk
         }catch(err){
             toast(err.message,'error'); buttons.forEach(b=>b&&(b.disabled=false));
         }

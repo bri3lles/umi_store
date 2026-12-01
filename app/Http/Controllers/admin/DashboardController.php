@@ -47,7 +47,7 @@ class DashboardController extends Controller
             'stats' => [
                 ['label' => 'Total Omzet', 'sub' => 'Keseluruhan', 'value' => AdminFormat::rp($totalRevenue),
                     'tone' => 'blue', 'icon' => 'credit-card', 'route' => 'admin.reports.index'],
-                ['label' => 'Pesanan Baru', 'sub' => 'Siap diverifikasi', 'value' => (clone $paid)->where('status', 'new')->count(),
+                ['label' => 'Perlu Diproses', 'sub' => 'Siap dikemas & dikirim', 'value' => (clone $paid)->where('status', 'to_pack')->count(),
                     'tone' => 'blue', 'icon' => 'bag', 'route' => 'admin.orders.index'],
                 ['label' => 'Stok Menipis', 'sub' => 'Batas aman katalog', 'value' => $lowStock->count(),
                     'tone' => 'amber', 'icon' => 'archive', 'route' => 'admin.stock.index'],

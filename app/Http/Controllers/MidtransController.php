@@ -112,6 +112,7 @@ class MidtransController extends Controller
             'area'              => $delivery
                 ? $user->destination_label
                 : trim('Ambil di toko ' . ($data['pickup_time'] ?? '')),
+            'destination_id'    => $delivery ? $user->destination_id : null,
             'courier'           => $ship ? trim($ship['courier'] . ' ' . $ship['service']) : null,
             'shipping_etd'      => $ship['etd'] ?? null,
             'payment_status'    => 'pending',
